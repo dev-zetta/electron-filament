@@ -93,8 +93,12 @@ fi
 # 5. Generate SHA-256 checksums
 (
   cd "$DIST_DIR"
+  shopt -s nullglob
   rm -f SHA256SUMS.txt
-  sha256sum ./*.tar.* ./*.zip 2>/dev/null | sed 's| \./|  |' > SHA256SUMS.txt
+  files=(*.tar.* *.zip)
+  if (( ${#files[@]} > 0 )); then
+    sha256sum "${files[@]}" > SHA256SUMS.txt
+  fi
 )
 
 echo "==> Built artifacts:"

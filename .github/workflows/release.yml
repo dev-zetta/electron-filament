@@ -146,7 +146,9 @@ jobs:
           TAG="${{ needs.build-sdk-and-materials.outputs.release_tag }}"
           cd release-assets
           rm -f SHA256SUMS.txt
-          sha256sum ./* | sed 's| \./|  |' > SHA256SUMS.txt
+          shopt -s nullglob
+          files=(*)
+          sha256sum "${files[@]}" > SHA256SUMS.txt
           if gh release download "$TAG" -p SHA256SUMS.txt -O existing-sums.txt --clobber 2>/dev/null; then
             while read -r sum fname; do
               [[ -z "${fname:-}" ]] && continue
