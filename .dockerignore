@@ -1,0 +1,18 @@
+# Keep Docker build context lightweight (~3 MB) and protect SSD wear
+.git
+.vscode
+electron-chromium
+electron
+filament
+depot_tools
+out
+dist
+screenshots
+node_modules
+__pycache__
+*.log
+*.txt
+*.swp
+*.bak
+.env
+.env.*

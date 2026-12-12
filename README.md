@@ -1,5 +1,7 @@
 # Electron + Google Filament (`v1.81.2`) Native 3D Integration
 
+[![CI](https://github.com/dev-zetta/electron-filament/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![Release](https://github.com/dev-zetta/electron-filament/actions/workflows/release.yml/badge.svg)](.github/workflows/release.yml)
 [![Electron](https://img.shields.io/badge/Electron-46--x--y%20(Chromium%20160)-47848F?logo=electron)](bindings/electron)
 [![Filament](https://img.shields.io/badge/Google%20Filament-v1.81.2-4285F4?logo=google)](bindings/filament/build-for-electron.sh)
 [![Node.js](https://img.shields.io/badge/Node.js-v26.15.0%20%7C%20V8%2016.0-339933?logo=nodedotjs)](bindings/electron/lib/browser/api/filament.ts)
@@ -55,7 +57,9 @@ All screenshots below are rendered and pixel-verified by [`tests/test-filament-v
 | [`tests/`](tests/README.md) | 5-scene GPU visual test runner + 20-test API/lifecycle regression suite + material & backend checks | [`tests/README.md`](tests/README.md) |
 | [`samples/`](samples/README.md) | Interactive `BrowserWindow` 3D demos (`pbr`, `scene`, `cube`, `triangle`), 8 progressive tutorials, and SDL ports | [`samples/README.md`](samples/README.md) |
 | [`materials/`](materials/) | Precompiled `MATERIAL_VERSION = 81` `.filamat` shader packages and `.mat` sources | [`materials/lit_opaque.mat`](materials/lit_opaque.mat) |
-| [`scripts/`](scripts/README.md) | Patch installer, incremental build scripts (pinned Ninja `1.12.1`), prerequisite checks, and sample runner | [`scripts/README.md`](scripts/README.md) |
+| [`scripts/`](scripts/README.md) | Patch installer, incremental build scripts (pinned Ninja `1.12.1`), release packager, and sample runner | [`scripts/README.md`](scripts/README.md) |
+| [`docker/`](docker/README.md) | Multi-stage [`Dockerfile`](Dockerfile) (`patch-verifier`, `filament-sdk`, `electron-builder`) & container build entrypoint | [`docker/README.md`](docker/README.md) |
+| [`.github/workflows/`](.github/workflows/) | Automated CI patch/link verification ([`ci.yml`](.github/workflows/ci.yml)) & versioned GitHub Releases ([`release.yml`](.github/workflows/release.yml)) | [`.github/workflows/release.yml`](.github/workflows/release.yml) |
 | [`docs/`](docs/README.md) | Master architecture plan, JS/TS API reference, build guides, visual assets, and milestone archive | [`docs/README.md`](docs/README.md) |
 
 ```
@@ -166,6 +170,28 @@ git clone --branch v1.81.2 --depth 1 https://github.com/google/filament.git ./fi
 # 4. Build Filament static SDK (std::__Cr ABI) + incremental Electron binary & run smoke tests
 ./scripts/execute-build.sh
 ```
+
+---
+
+## Docker Builds & Releasing New Versions
+
+See [`docker/README.md`](docker/README.md) for all container targets:
+
+```bash
+# 1. Fast (<60s) upstream patch & bindings/ zero-drift verification
+docker build --target patch-verifier -t electron-filament:verify .
+
+# 2. Build standalone Filament v1.81.2 static SDK + matc v81 + .filamat materials
+docker build --target filament-sdk -t electron-filament:filament-sdk .
+
+# 3. Full Chromium 160 + Electron 46 + Filament Linux x64 release build (mount >=150 GB volume)
+docker build --target electron-builder -t electron-filament:builder .
+docker run --rm -it -e RELEASE_TAG=v0.1.0 -v "$(pwd):/workspace" electron-filament:builder
+```
+
+### Publishing a New Release
+- **Via Git Tag (GitHub Actions)**: Pushing a semantic version tag (`git tag v0.1.0 && git push origin v0.1.0`) triggers [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds the patched Filament `v1.81.2` SDK and `MATERIAL_VERSION = 81` shader bundles in Docker, computes `SHA256SUMS.txt`, and publishes a GitHub Release automatically.
+- **Attaching Local / Self-Hosted Full Electron Binaries**: Run [`./scripts/package-release.sh --upload v0.1.0`](scripts/package-release.sh) to package and upload the stripped `electron-filament-v0.1.0-linux-x64` runtime archive directly to the release.
 
 ---
 

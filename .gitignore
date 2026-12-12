@@ -1,4 +1,6 @@
 /out
+/dist
+/screenshots
 /depot_tools
 /electron-chromium
 /electron

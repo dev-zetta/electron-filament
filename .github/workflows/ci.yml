@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FILAMENT_TAG: v1.81.2
+  ELECTRON_BRANCH: 46-x-y
+  ELECTRON_PINNED_COMMIT: ab2ad866c642cba0a78c90501210211b8b59da95
+
+jobs:
+  lint-and-patch-integrity:
+    name: Lint, Links & Upstream Patch Verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate Bash script syntax
+        run: |
+          bash -n bindings/filament/build-for-electron.sh
+          bash -n docker/entrypoint-build.sh
+          for s in scripts/*.sh; do
+            bash -n "$s"
+          done
+
+      - name: Validate JavaScript syntax across tests and samples
+        run: |
+          for js in tests/*.js samples/*.js samples/tutorials/*.js samples/sdl/*.js; do
+            node --check "$js"
+          done
+
+      - name: Validate internal Markdown links across all documentation
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+
+          root = os.getcwd()
+          excluded = {".git", "electron-chromium", "filament", "depot_tools", "out", "dist"}
+          link_re = re.compile(r"\!?\[[^\]]*\]\(([^)\s]+)\)")
+          broken = []
+          checked = 0
+
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in excluded]
+              for fname in filenames:
+                  if not fname.endswith(".md"):
+                      continue
+                  in_fence = False
+                  with open(os.path.join(dirpath, fname), "r", encoding="utf-8") as fh:
+                      for lineno, line in enumerate(fh, 1):
+                          if line.lstrip().startswith("```"):
+                              in_fence = not in_fence
+                              continue
+                          if in_fence:
+                              continue
+                          for m in link_re.finditer(line):
+                              raw = m.group(1)
+                              if raw.startswith(("http://", "https://", "mailto:", "#", "file://")):
+                                  continue
+                              checked += 1
+                              path_part = raw.split("#", 1)[0]
+                              if not path_part:
+                                  continue
+                              cand = os.path.normpath(os.path.join(dirpath, path_part))
+                              if not os.path.exists(cand):
+                                  broken.append(f"{os.path.relpath(os.path.join(dirpath, fname), root)}:{lineno} -> {raw}")
+
+          print(f"Checked {checked} Markdown links.")
+          if broken:
+              print("Broken links found:\n" + "\n".join(broken), file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Verify Filament v1.81.2 & Electron 46-x-y patches and bindings mirror
+        run: |
+          git config --global user.name "Electron Filament CI"
+          git config --global user.email "ci@electron-filament.local"
+
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          echo "==> Checking patch against Google Filament ${FILAMENT_TAG}..."
+          git clone --branch "${FILAMENT_TAG}" --depth 1 https://github.com/google/filament.git "$WORK/filament"
+          git -C "$WORK/filament" am "$PWD/patches/filament-v1.81.2-electron.patch"
+          diff -u "$WORK/filament/build-for-electron.sh" "$PWD/bindings/filament/build-for-electron.sh"
+
+          echo "==> Checking patch & zero-drift mirror against pinned Electron (${ELECTRON_PINNED_COMMIT})..."
+          git init "$WORK/electron"
+          git -C "$WORK/electron" remote add origin https://github.com/electron/electron.git
+          git -C "$WORK/electron" fetch --depth 1 origin "${ELECTRON_PINNED_COMMIT}"
+          git -C "$WORK/electron" checkout -b filament-integration FETCH_HEAD
+          git -C "$WORK/electron" am "$PWD/patches/electron-46-filament.patch"
+
+          diff -ru "$WORK/electron/shell/common/api/filament" "$PWD/bindings/electron/shell/common/api/filament"
+          diff -ru "$WORK/electron/third_party/filament" "$PWD/bindings/electron/third_party/filament"
+          for f in bindings/electron/lib/browser/api/filament*; do
+            diff -u "$WORK/electron/lib/browser/api/$(basename "$f")" "$f"
+          done
+          echo "✅ Patches and bindings/ mirror verified cleanly!"
+
+  docker-build-verify:
+    name: Docker Buildx Patch-Verifier Target
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [lint-and-patch-integrity]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Dockerfile patch-verifier target
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: patch-verifier
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

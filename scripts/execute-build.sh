@@ -49,5 +49,9 @@ echo "Building Electron (incremental)..."
 "$NINJA_BIN" -C "$OUT_DIR" electron
 
 echo "Running smoke test suite..."
-"$OUT_DIR/electron" --no-sandbox --ozone-platform=x11 "$ROOT_DIR/tests/test-filament-basic.js"
+if [[ -z "${DISPLAY:-}" ]] && ! compgen -G "/tmp/.X11-unix/X*" >/dev/null && command -v xvfb-run &>/dev/null; then
+  xvfb-run -a "$OUT_DIR/electron" --no-sandbox --ozone-platform=x11 "$ROOT_DIR/tests/test-filament-basic.js"
+else
+  "$OUT_DIR/electron" --no-sandbox --ozone-platform=x11 "$ROOT_DIR/tests/test-filament-basic.js"
+fi
 echo "✅ Build and smoke tests succeeded!"

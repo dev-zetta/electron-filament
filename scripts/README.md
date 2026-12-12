@@ -18,6 +18,7 @@ Helper scripts for patching, building, verifying, and running **Electron 46 + Go
 | [build-filament.sh](build-filament.sh) | Compiles Filament `v1.81.2` static archives and `matc` (`MATERIAL_VERSION = 81`) against Chromium's `clang++` and `libc++` (`std::__Cr`) |
 | [continue-electron-build.sh](continue-electron-build.sh) | Runs incremental Electron compilation & linking using Chromium's pinned Ninja `1.12.1` |
 | [execute-build.sh](execute-build.sh) | End-to-end incremental Filament + Electron build followed by automated smoke testing |
+| [package-release.sh](package-release.sh) | Packages release tarballs (patches, `.filamat` v81 materials, Filament SDK, stripped Electron runtime) + `SHA256SUMS.txt`, with optional `--upload <tag>` via `gh release` |
 | [run-example.sh](run-example.sh) | Launches tests (`test`, `visual`, `material`), tutorials (`1`–`8`), or sample scripts (`pbr`, `scene`, `cube`, `triangle`) |
 
 ---

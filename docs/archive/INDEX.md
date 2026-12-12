@@ -83,7 +83,7 @@
    - Contributing
 
 ### Build System
-- **[filament/build-for-electron.sh](../../filament/build-for-electron.sh)**
+- **[filament/build-for-electron.sh](../../bindings/filament/build-for-electron.sh)**
    - Filament build script
    - CMake configuration
 
@@ -115,7 +115,7 @@
 
 ### For Building
 1. [QUICK_BUILD_GUIDE.md](../QUICK_BUILD_GUIDE.md) - Build instructions ⭐
-2. [filament/build-for-electron.sh](../../filament/build-for-electron.sh) - Filament build
+2. [filament/build-for-electron.sh](../../bindings/filament/build-for-electron.sh) - Filament build
 3. [FILAMENT_INTEGRATION_APPROACH.md](../FILAMENT_INTEGRATION_APPROACH.md) - Integration method
 
 ### For Development
