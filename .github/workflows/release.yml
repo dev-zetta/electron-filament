@@ -85,7 +85,7 @@ jobs:
       - name: Upload SDK, materials, and patch artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sdk-and-patch-bundles
+          name: release-sdk-and-patches
           path: |
             dist/*.tar.*
             dist/SHA256SUMS.txt
@@ -121,7 +121,7 @@ jobs:
       - name: Upload full Electron binary artifact
         uses: actions/upload-artifact@v4
         with:
-          name: electron-linux-x64-binary
+          name: release-electron-linux-x64
           path: dist/electron-filament-*
           if-no-files-found: error
 
@@ -135,6 +135,7 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: release-assets
           merge-multiple: true
 
