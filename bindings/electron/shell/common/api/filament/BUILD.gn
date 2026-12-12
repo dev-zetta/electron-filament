@@ -1,0 +1,88 @@
+# Copyright (c) 2026 Electron contributors
+# Use of this source code is governed by the MIT license that can be
+# found in the LICENSE file.
+
+# Filament native bindings for Electron (isolated from electron_lib so
+# Chromium's find_bad_constructs Clang plugin remains active on Electron core)
+
+source_set("filament_bindings") {
+  sources = [
+    "filament_camera.cc",
+    "filament_camera.h",
+    "filament_engine.cc",
+    "filament_engine.h",
+    "filament_entity.cc",
+    "filament_entity.h",
+    "filament_index_buffer.cc",
+    "filament_index_buffer.h",
+    "filament_material.cc",
+    "filament_material.h",
+    "filament_material_instance.cc",
+    "filament_material_instance.h",
+    "filament_render_surface.cc",
+    "filament_render_surface.h",
+    "filament_renderer.cc",
+    "filament_renderer.h",
+    "filament_scene.cc",
+    "filament_scene.h",
+    "filament_swapchain.cc",
+    "filament_swapchain.h",
+    "filament_texture.cc",
+    "filament_texture.h",
+    "filament_transform_manager.cc",
+    "filament_transform_manager.h",
+    "filament_vertex_buffer.cc",
+    "filament_vertex_buffer.h",
+    "filament_view.cc",
+    "filament_view.h",
+    "filament_wrapper_utils.h",
+  ]
+
+  include_dirs = [
+    "//electron",
+    "$root_gen_dir/electron",
+  ]
+
+  configs += [
+    "//v8:external_startup_data",
+    "//third_party/electron_node:node_external_config",
+    "//electron/third_party/filament:filament_warnings",
+  ]
+
+  # Remove find_bad_constructs ONLY for files that include Filament headers
+  if (is_clang) {
+    configs -= [ "//build/config/clang:find_bad_constructs" ]
+  }
+  configs -= [ "//build/config/compiler:chromium_code" ]
+  configs += [ "//build/config/compiler:no_chromium_code" ]
+
+  deps = [
+    "//cc",
+    "//components/viz/common",
+    "//content/public/browser",
+    "//electron:electron_generate_node_defines",
+    "//electron/buildflags",
+    "//electron/third_party/filament:filament",
+    "//gin",
+    "//gpu/command_buffer/client",
+    "//skia",
+    "//third_party/electron_node:libnode",
+    "//ui/compositor",
+    "//ui/gfx",
+    "//ui/views",
+    "//v8",
+  ]
+
+  if (is_linux) {
+    sources += [
+      "filament_platform_linux.cc",
+      "filament_platform_linux.h",
+    ]
+    deps += [
+      "//ui/gfx/x",
+      "//ui/ozone",
+    ]
+  }
+
+  public_deps = [ "//base" ]
+}

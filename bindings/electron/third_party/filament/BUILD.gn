@@ -1,0 +1,294 @@
+# Copyright (c) 2026 Electron contributors
+# Use of this source code is governed by the MIT license that can be
+# found in the LICENSE file.
+
+# Filament rendering engine integration
+
+import("//build/config/linux/pkg_config.gni")
+
+declare_args() {
+  # Set to true to enable Filament integration
+  enable_filament = true
+
+  # Path to Filament source/build directory
+  # Can be set via environment variable or gn args
+  filament_dir = ""
+}
+
+# Determine Filament directory
+if (filament_dir == "") {
+  # Try environment variable
+  filament_dir = getenv("FILAMENT_DIR")
+
+  # Default to sibling directory
+  if (filament_dir == "") {
+    filament_dir = "//../../filament"
+  }
+}
+
+# Filament install directory
+filament_install_dir = "$filament_dir/install"
+
+config("filament_config") {
+  include_dirs = [
+    "$filament_install_dir/include",
+    "$filament_install_dir/include/filament",
+    # bluegl headers needed by PlatformGLX.h
+    "$filament_dir/libs/bluegl/include",
+  ]
+
+  defines = []
+
+  # Enable appropriate backends based on platform
+  if (is_linux) {
+    defines += [ "FILAMENT_SUPPORTS_OPENGL" ]
+  }
+
+  if (is_win) {
+    defines += [ "FILAMENT_SUPPORTS_OPENGL" ]
+  }
+
+  if (is_linux || is_win || is_mac) {
+    defines += [ "FILAMENT_SUPPORTS_VULKAN" ]
+  }
+
+  if (is_mac) {
+    defines += [ "FILAMENT_SUPPORTS_METAL" ]
+  }
+}
+
+config("filament_warnings") {
+  cflags = [
+    "-Wno-unused-parameter",
+    "-Wno-unused-variable",
+    "-Wno-deprecated-declarations",
+    "-Wno-exit-time-destructors",
+    "-Wno-missing-braces",
+    "-Wno-shadow",
+  ]
+
+  # Disable Chromium's plugins for Filament code
+  if (is_clang) {
+    cflags += [
+      "-Xclang",
+      "-plugin-arg-find-bad-constructs",
+      "-Xclang",
+      "no-check-raw-ptr-fields",
+      "-Xclang",
+      "-plugin-arg-find-bad-constructs",
+      "-Xclang",
+      "no-check-bad-constructs",
+    ]
+  }
+}
+
+# Main Filament library group
+group("filament") {
+  if (enable_filament) {
+    public_deps = [
+      ":filament_core",
+      ":filament_backend",
+      ":filament_utils",
+    ]
+  }
+}
+
+# Core Filament rendering engine
+source_set("filament_core") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+  deps = [ "//third_party/zstd:decompress" ]
+
+  if (is_clang) {
+    configs -= [ "//build/config/clang:find_bad_constructs" ]
+  }
+
+  # Filament static libs use libc++ symbols; provide Electron's bundled libc++
+  # since the linker uses -nostdlib++ and won't pull it in automatically.
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [
+      "filament",
+      "filabridge",
+      "filaflat",
+      "smol-v",
+    ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [
+      "filament",
+      "filabridge",
+      "filaflat",
+      "smol-v",
+    ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [
+      "filament.lib",
+      "filabridge.lib",
+      "filaflat.lib",
+      "smol-v.lib",
+    ]
+  }
+}
+
+# Filament backend (graphics API abstraction)
+source_set("filament_backend") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+
+  if (is_clang) {
+    configs -= [ "//build/config/clang:find_bad_constructs" ]
+  }
+
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [
+      "backend",
+      "bluegl",
+      "bluevk",
+    ]
+
+    # System libraries for OpenGL/Vulkan on X11
+    libs += [
+      "GL",
+      "X11",
+    ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [
+      "backend",
+      "bluegl",
+    ]
+
+    frameworks = [
+      "Metal.framework",
+      "QuartzCore.framework",
+      "Cocoa.framework",
+    ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [
+      "backend.lib",
+      "bluegl.lib",
+      "bluevk.lib",
+    ]
+
+    # System libraries
+    libs += [
+      "opengl32.lib",
+      "gdi32.lib",
+    ]
+  }
+}
+
+# Filament utilities
+source_set("filament_utils") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+
+  if (is_clang) {
+    configs -= [ "//build/config/clang:find_bad_constructs" ]
+  }
+
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [ "utils" ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [ "utils" ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [ "utils.lib" ]
+  }
+}
+
+# Optional: Material compiler (filamat)
+source_set("filament_filamat") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [
+      "filamat",
+      "shaders",
+      "smol-v",
+    ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [
+      "filamat",
+      "shaders",
+      "smol-v",
+    ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [
+      "filamat.lib",
+      "shaders.lib",
+      "smol-v.lib",
+    ]
+  }
+}
+
+# Optional: glTF I/O library
+source_set("filament_gltfio") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [
+      "gltfio",
+      "gltfio_core",
+    ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [
+      "gltfio",
+      "gltfio_core",
+    ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [
+      "gltfio.lib",
+      "gltfio_core.lib",
+    ]
+  }
+}
+
+# Optional: Geometry utilities
+source_set("filament_geometry") {
+  public_configs = [ ":filament_config" ]
+  configs += [ ":filament_warnings" ]
+
+  libs = []
+  lib_dirs = []
+
+  if (is_linux) {
+    lib_dirs += [ "$filament_install_dir/lib/x86_64" ]
+    libs += [ "geometry" ]
+  } else if (is_mac) {
+    lib_dirs += [ "$filament_install_dir/lib" ]
+    libs += [ "geometry" ]
+  } else if (is_win) {
+    lib_dirs += [ "$filament_install_dir/lib/x64" ]
+    libs += [ "geometry.lib" ]
+  }
+}

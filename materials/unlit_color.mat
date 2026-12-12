@@ -1,0 +1,16 @@
+material {
+    name : "Unlit Color",
+    shadingModel : unlit,
+    blending : opaque,
+    parameters : [
+        { type : float4, name : color }
+    ],
+    requires : [ position ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = materialParams.color;
+    }
+}
