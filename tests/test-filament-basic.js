@@ -444,17 +444,29 @@ app.whenReady().then(() => {
     hwSwap.setVisible(true);
     hwSwap.destroy();
 
-    // Pre-allocated targetBuffer validation on readPixelsFromRenderTarget
+    // Pre-allocated targetBuffer validation + live RenderSurface.resize() SwapChain rebind
     const surface = engine.createRenderSurface(32, 32);
     const surfSwap = surface.getSwapChain();
     view.setRenderTarget(surface);
     view.setViewport(0, 0, 32, 32);
     const targetBuf = new Uint8Array(32 * 32 * 4);
-    if (renderer.beginFrame(surfSwap)) {
-      renderer.render(view);
-      renderer.readPixelsFromRenderTarget(surface, 0, 0, 32, 32, () => {}, targetBuf);
-      renderer.endFrame();
+    if (!renderer.beginFrame(surfSwap)) {
+      throw new Error('Expected beginFrame(surfSwap) === true before resize');
     }
+    renderer.render(view);
+    renderer.readPixelsFromRenderTarget(surface, 0, 0, 32, 32, () => {}, targetBuf);
+    renderer.endFrame();
+
+    // Resize surface and verify EXISTING surfSwap handle remains valid (no freeze after unmaximize/resize!)
+    surface.resize(64, 48);
+    view.setViewport(0, 0, 64, 48);
+    const resizedBuf = new Uint8Array(64 * 48 * 4);
+    if (!renderer.beginFrame(surfSwap)) {
+      throw new Error('Expected existing surfSwap wrapper to remain valid after surface.resize(64, 48)');
+    }
+    renderer.render(view);
+    renderer.readPixelsFromRenderTarget(surface, 0, 0, 64, 48, () => {}, resizedBuf);
+    renderer.endFrame();
     engine.flushAndWait();
 
     surface.destroy();

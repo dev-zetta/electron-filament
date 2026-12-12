@@ -916,7 +916,9 @@ class FilamentStudio {
       this.width = w;
       this.height = h;
       this.surface.resize(w, h);
+      this.swapChain = this.surface.getSwapChain();
       if (this.presentationMode === 'canvas') {
+        this.view.setRenderTarget(this.surface);
         this.view.setViewport(0, 0, w, h);
         this.ensureRingBuffers(w * h * 4);
       }
@@ -1012,7 +1014,7 @@ class FilamentStudio {
           });
         }
       } else {
-        if (this.readbacksInFlight < 3 && this.ipcInFlight < 2) {
+        if (!this.pendingResize && this.readbacksInFlight < 3 && this.ipcInFlight < 2) {
           const slot = this.acquireRingSlot();
           if (slot !== -1) {
             const cw = this.width, ch = this.height;

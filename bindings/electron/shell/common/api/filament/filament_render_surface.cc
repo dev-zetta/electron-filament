@@ -158,13 +158,15 @@ bool FilamentRenderSurface::InitializeGpuResources() {
   return true;
 }
 
-void FilamentRenderSurface::ReleaseGpuResources() {
+void FilamentRenderSurface::ReleaseGpuResources(bool invalidate_wrappers) {
   for (auto& wrapper : swap_chain_wrappers_) {
     if (wrapper) {
       wrapper->Invalidate();
     }
   }
-  swap_chain_wrappers_.clear();
+  if (invalidate_wrappers) {
+    swap_chain_wrappers_.clear();
+  }
 
   filament::RenderTarget* old_rt = render_target_;
   filament::Texture* old_color = filament_color_texture_;
@@ -185,6 +187,11 @@ void FilamentRenderSurface::ReleaseGpuResources() {
     if (old_sc) state_->swap_chains.erase(old_sc);
   }
   if (filament::Engine* fil_engine = state_ ? state_->engine : nullptr) {
+    // Ensure any in-flight PBO readPixels or rendering commands referencing the
+    // old RenderTarget/SwapChain complete before destroying GPU attachments.
+    if (old_rt || old_sc) {
+      fil_engine->flushAndWait();
+    }
     if (old_rt) fil_engine->destroy(old_rt);
     if (old_color) fil_engine->destroy(old_color);
     if (old_depth) fil_engine->destroy(old_depth);
@@ -291,10 +298,19 @@ void FilamentRenderSurface::Resize(v8::Isolate* isolate,
     return;
   }
 
-  ReleaseGpuResources();
+  ReleaseGpuResources(/*invalidate_wrappers=*/false);
 
   size_ = gfx::Size(width, height);
   InitializeGpuResources();
+  for (auto it = swap_chain_wrappers_.begin();
+       it != swap_chain_wrappers_.end();) {
+    if (!*it) {
+      it = swap_chain_wrappers_.erase(it);
+    } else {
+      (*it)->Rebind(swap_chain_);
+      ++it;
+    }
+  }
   NotifyBoundViews();
 
   if (texture_layer_) {

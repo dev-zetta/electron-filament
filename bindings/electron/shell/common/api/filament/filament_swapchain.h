@@ -36,6 +36,7 @@ class FilamentSwapChain : public gin_helper::Wrappable<FilamentSwapChain> {
   void SetVisible(bool visible);
   void Destroy();
   void Invalidate() { swapchain_ = nullptr; }
+  void Rebind(filament::SwapChain* swapchain) { swapchain_ = swapchain; }
 
   base::WeakPtr<FilamentSwapChain> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();

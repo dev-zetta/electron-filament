@@ -14,7 +14,16 @@ Exposes `require('electron').filament` with native C++ wrappers, TypeScript defi
 
 ---
 
-## Visual Showcase (GPU-Rendered & Pixel-Verified)
+## Flagship Applications & Demos
+
+| [Filament PBR Studio (`samples/filament-studio/`)](samples/filament-studio/main.js) | [Blockbench — Filament PBR Edition (`demos/`)](demos/README.md) |
+| :---: | :---: |
+| ![Filament PBR Studio](docs/images/demo_filament_studio.png) | ![Blockbench Filament PBR Viewport](docs/images/demo_blockbench_filament.png) |
+| **Pure Native `require('electron').filament` Studio (`145+ FPS`, Zero WebGL)**<br/>OpenGL 4.6 & Vulkan 1.3 switching · Live `matc` v81 `.mat` shader hot-reload · `.obj` & `.glb` loader · Dynamic `setImage()` textures · 9-band SH IBL · `0-Copy` HW `SwapChain` & Pipelined Ring-Buffer `<canvas>`<br/>`./scripts/run-example.sh studio` | **[JannisX11/blockbench](https://github.com/JannisX11/blockbench) (`v5.2.4`) on Electron 46 + Filament (`119+ FPS`)**<br/>Drop-in Electron 46 runtime swap + live **Native Filament PBR Viewport** syncing Blockbench Outliner meshes, UVs, pixel-art `SRGB8_A8` textures, camera, IBL presets, clearcoat PBR & PNG export<br/>`./scripts/run-blockbench.sh --open-filament` |
+
+---
+
+## Visual Test Suite Showcase (GPU-Rendered & Pixel-Verified)
 
 All screenshots below are rendered and pixel-verified by [`tests/test-filament-visual.js`](tests/test-filament-visual.js) on `Electron 46` + `Filament v1.81.2`:
 
@@ -55,7 +64,8 @@ All screenshots below are rendered and pixel-verified by [`tests/test-filament-v
 | [`bindings/`](bindings/) | 14 C++20 `gin_helper` wrapper classes, GN build configs, TypeScript API & `.d.ts` typings, and Filament Chromium-ABI build script | [`bindings/electron/shell/common/api/filament/`](bindings/electron/shell/common/api/filament/) |
 | [`patches/`](patches/) | Reproducible `git am` patch series for Electron `46-x-y` and Filament `v1.81.2` | [`patches/electron-46-filament.patch`](patches/electron-46-filament.patch) |
 | [`tests/`](tests/README.md) | 5-scene GPU visual test runner + 20-test API/lifecycle regression suite + material & backend checks | [`tests/README.md`](tests/README.md) |
-| [`samples/`](samples/README.md) | Flagship **Filament PBR Studio** (`studio`), interactive `BrowserWindow` 3D demos (`pbr`, `scene`, `cube`, `triangle`), 8 progressive tutorials, and SDL ports | [`samples/README.md`](samples/README.md) |
+| [`samples/`](samples/README.md) | Flagship **[Filament PBR Studio](samples/filament-studio/main.js)** (`studio`), interactive `BrowserWindow` 3D demos (`pbr`, `scene`, `cube`, `triangle`), 8 progressive tutorials, and SDL ports | [`samples/README.md`](samples/README.md) |
+| [`demos/`](demos/README.md) | Real-world open-source Electron 3D app integrations — **[Blockbench Filament PBR Edition](demos/README.md)** ([`scripts/run-blockbench.sh`](scripts/run-blockbench.sh)) | [`demos/README.md`](demos/README.md) |
 | [`materials/`](materials/) | Precompiled `MATERIAL_VERSION = 81` `.filamat` shader packages and `.mat` sources | [`materials/lit_opaque.mat`](materials/lit_opaque.mat) |
 | [`scripts/`](scripts/README.md) | Patch installer, incremental build scripts (pinned Ninja `1.12.1`), release packager, and sample runner | [`scripts/README.md`](scripts/README.md) |
 | [`docker/`](docker/README.md) | Multi-stage [`Dockerfile`](Dockerfile) (`patch-verifier`, `filament-sdk`, `electron-builder`) & container build entrypoint | [`docker/README.md`](docker/README.md) |
@@ -71,6 +81,7 @@ electron-filament/
 │   │   └── third_party/filament/        # GN static-library linkage config
 │   └── filament/
 │       └── build-for-electron.sh        # Chromium clang++ / libc++ (std::__Cr) build script
+├── demos/                               # Real-world Electron 3D app integrations (Blockbench PBR fork)
 ├── docs/                                # Architecture, API docs, build guides & showcase images
 ├── materials/                           # Precompiled MATERIAL_VERSION 81 .filamat packages
 ├── patches/                             # Reproducible upstream git-am patch series
@@ -209,8 +220,11 @@ See [`tests/README.md`](tests/README.md) and [`samples/README.md`](samples/READM
 # 3. 5-pipeline GPU visual validation & PNG screenshot suite
 ./scripts/run-example.sh visual --screenshot-dir=./screenshots
 
-# 4. Flagship Native PBR Studio, interactive 3D demos & tutorials (1..8)
+# 4. Flagship Native PBR Studio & Blockbench Filament PBR Edition
 ./scripts/run-example.sh studio
+./scripts/run-blockbench.sh --open-filament
+
+# 5. Interactive BrowserWindow 3D demos & tutorials (1..8)
 ./scripts/run-example.sh pbr
 ./scripts/run-example.sh scene
 ./scripts/run-example.sh cube

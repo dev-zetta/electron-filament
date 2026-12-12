@@ -85,7 +85,7 @@ class FilamentRenderSurface
 
  private:
   bool InitializeGpuResources();
-  void ReleaseGpuResources();
+  void ReleaseGpuResources(bool invalidate_wrappers = true);
   void NotifyBoundViews();
 
   static void OnSharedImageReleased(
