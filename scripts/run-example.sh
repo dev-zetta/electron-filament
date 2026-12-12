@@ -36,6 +36,9 @@ case "$TARGET" in
   material)
     SCRIPT_FILE="$ROOT_DIR/tests/test-material-load.js"
     ;;
+  studio)
+    SCRIPT_FILE="$ROOT_DIR/samples/filament-studio/main.js"
+    ;;
   [0-9]|[0-9][0-9])
     NUM=$(printf "%02d" "$((10#$TARGET))")
     matches=("$ROOT_DIR/samples/tutorials/${NUM}-"*.js)

@@ -42,19 +42,8 @@ class FilamentRenderer : public gin_helper::Wrappable<FilamentRenderer> {
   void EndFrame();
   void SetClearOptions(bool clear, float r, float g, float b, float a);
   void RenderStandaloneView(FilamentView* view);
-  void ReadPixels(v8::Isolate* isolate,
-                  uint32_t x,
-                  uint32_t y,
-                  uint32_t width,
-                  uint32_t height,
-                  v8::Local<v8::Function> callback);
-  void ReadPixelsFromRenderTarget(v8::Isolate* isolate,
-                                  FilamentRenderSurface* surface,
-                                  uint32_t x,
-                                  uint32_t y,
-                                  uint32_t width,
-                                  uint32_t height,
-                                  v8::Local<v8::Function> callback);
+  void ReadPixels(gin::Arguments* args);
+  void ReadPixelsFromRenderTarget(gin::Arguments* args);
   void Destroy();
 
   filament::Renderer* GetRenderer() const {
@@ -73,7 +62,8 @@ class FilamentRenderer : public gin_helper::Wrappable<FilamentRenderer> {
                          uint32_t y,
                          uint32_t width,
                          uint32_t height,
-                         v8::Local<v8::Function> callback);
+                         v8::Local<v8::Function> callback,
+                         v8::Local<v8::Value> dest_buffer);
 
   std::shared_ptr<FilamentEngineState> state_;
   filament::Renderer* renderer_;

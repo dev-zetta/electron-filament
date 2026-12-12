@@ -140,10 +140,23 @@ jobs:
           merge-multiple: true
 
       - name: Recompute combined SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="${{ needs.build-sdk-and-materials.outputs.release_tag }}"
           cd release-assets
           rm -f SHA256SUMS.txt
           sha256sum ./* | sed 's| \./|  |' > SHA256SUMS.txt
+          if gh release download "$TAG" -p SHA256SUMS.txt -O existing-sums.txt --clobber 2>/dev/null; then
+            while read -r sum fname; do
+              [[ -z "${fname:-}" ]] && continue
+              if [[ ! -f "./$fname" ]]; then
+                echo "$sum  $fname" >> SHA256SUMS.txt
+              fi
+            done < existing-sums.txt
+            rm -f existing-sums.txt
+            sort -k2 -u SHA256SUMS.txt -o SHA256SUMS.txt
+          fi
           cat SHA256SUMS.txt
 
       - name: Generate release summary

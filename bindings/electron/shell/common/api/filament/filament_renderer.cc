@@ -11,6 +11,7 @@
 #include <filament/RenderTarget.h>
 #include <filament/Renderer.h>
 
+#include "base/compiler_specific.h"
 #include "base/functional/bind.h"
 #include "base/numerics/checked_math.h"
 #include "base/task/sequenced_task_runner.h"
@@ -135,7 +136,8 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
                                          uint32_t y,
                                          uint32_t width,
                                          uint32_t height,
-                                         v8::Local<v8::Function> callback) {
+                                         v8::Local<v8::Function> callback,
+                                         v8::Local<v8::Value> dest_buffer) {
   filament::Renderer* renderer = GetRenderer();
   if (!renderer) {
     gin_helper::ErrorThrower(isolate).ThrowError(
@@ -164,37 +166,83 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
     return;
   }
 
-  // Allocate directly inside V8's Sandbox address space via NewBackingStore so
-  // GPU readPixels writes zero-copy into V8-sandbox-compliant memory.
-  std::unique_ptr<v8::BackingStore> backing_store =
-      v8::ArrayBuffer::NewBackingStore(isolate, size);
-  if (!backing_store || !backing_store->Data()) {
-    gin_helper::ErrorThrower(isolate).ThrowError(
-        "Out of memory allocating V8 BackingStore for readPixels");
-    return;
+  // Zero-allocation fast path when caller supplies a pre-allocated ring-buffer
+  // TypedArray or ArrayBuffer; otherwise allocate a fresh V8 BackingStore.
+  std::unique_ptr<v8::BackingStore> owned_store;
+  std::shared_ptr<v8::BackingStore> shared_store;
+  v8::Local<v8::Value> reused_js_view;
+  void* buf = nullptr;
+
+  if (!dest_buffer.IsEmpty() && !dest_buffer->IsNullOrUndefined()) {
+    if (!dest_buffer->IsArrayBufferView() && !dest_buffer->IsArrayBuffer()) {
+      gin_helper::ErrorThrower(isolate).ThrowTypeError(
+          "readPixels target buffer must be a TypedArray or ArrayBuffer");
+      return;
+    }
+    v8::Local<v8::ArrayBufferBase> ab;
+    size_t byte_offset = 0;
+    size_t byte_length = 0;
+    if (dest_buffer->IsArrayBufferView()) {
+      auto view = dest_buffer.As<v8::ArrayBufferView>();
+      ab = view->GetBuffer();
+      byte_offset = view->ByteOffset();
+      byte_length = view->ByteLength();
+    } else {
+      ab = dest_buffer.As<v8::ArrayBuffer>();
+      byte_length = ab->ByteLength();
+    }
+    if (ab->WasDetached() || byte_length < size) {
+      gin_helper::ErrorThrower(isolate).ThrowRangeError(
+          "readPixels target buffer is detached or smaller than width*height*4");
+      return;
+    }
+    shared_store = ab->GetBackingStore();
+    if (!shared_store || !shared_store->Data()) {
+      gin_helper::ErrorThrower(isolate).ThrowError(
+          "Invalid target ArrayBuffer backing store");
+      return;
+    }
+    UNSAFE_BUFFERS({
+      buf = static_cast<uint8_t*>(shared_store->Data()) + byte_offset;
+    });
+    reused_js_view = dest_buffer;
+  } else {
+    owned_store = v8::ArrayBuffer::NewBackingStore(isolate, size);
+    if (!owned_store || !owned_store->Data()) {
+      gin_helper::ErrorThrower(isolate).ThrowError(
+          "Out of memory allocating V8 BackingStore for readPixels");
+      return;
+    }
+    buf = owned_store->Data();
   }
-  void* buf = backing_store->Data();
 
   // Keep V8 Global handles strictly on the JS thread; store the thread-safe
   // BackingStore separately so it frees safely even if PostTask fails at exit.
   struct JsReadbackState {
     JsReadbackState(v8::Isolate* iso,
                     v8::Local<v8::Context> ctx,
-                    v8::Local<v8::Function> fn)
-        : isolate(iso), context(iso, ctx), callback(iso, fn) {}
+                    v8::Local<v8::Function> fn,
+                    v8::Local<v8::Value> view)
+        : isolate(iso), context(iso, ctx), callback(iso, fn) {
+      if (!view.IsEmpty()) {
+        reused_view.Reset(iso, view);
+      }
+    }
     v8::Isolate* isolate;
     v8::Global<v8::Context> context;
     v8::Global<v8::Function> callback;
+    v8::Global<v8::Value> reused_view;
   };
 
   auto js_state = std::make_unique<JsReadbackState>(
-      isolate, isolate->GetCurrentContext(), callback);
+      isolate, isolate->GetCurrentContext(), callback, reused_js_view);
 
   struct DriverContext {
     scoped_refptr<base::SequencedTaskRunner> runner;
     base::WeakPtr<FilamentRenderer> weak_renderer;
     std::unique_ptr<JsReadbackState> js_state;
-    std::unique_ptr<v8::BackingStore> store;
+    std::unique_ptr<v8::BackingStore> owned_store;
+    std::shared_ptr<v8::BackingStore> shared_store;
     uint32_t width;
     uint32_t height;
   };
@@ -202,7 +250,8 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
   auto* ctx = new DriverContext{base::SequencedTaskRunner::GetCurrentDefault(),
                                 weak_factory_.GetWeakPtr(),
                                 std::move(js_state),
-                                std::move(backing_store),
+                                std::move(owned_store),
+                                std::move(shared_store),
                                 width,
                                 height};
 
@@ -214,8 +263,9 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
         base::BindOnce(
             [](base::WeakPtr<FilamentRenderer> weak_self,
                std::unique_ptr<JsReadbackState> state,
-               std::unique_ptr<v8::BackingStore> store, size_t byte_len,
-               uint32_t w, uint32_t h) {
+               std::unique_ptr<v8::BackingStore> owned,
+               std::shared_ptr<v8::BackingStore> /*shared*/,
+               size_t byte_len, uint32_t w, uint32_t h) {
               if (!weak_self ||
                   gin_helper::CleanedUpAtExit::DidStartCleanup()) {
                 return;
@@ -228,19 +278,23 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
               }
               v8::Context::Scope context_scope(context);
 
-              v8::Local<v8::ArrayBuffer> ab =
-                  v8::ArrayBuffer::New(iso, std::move(store));
-              v8::Local<v8::Uint8ClampedArray> u8 =
-                  v8::Uint8ClampedArray::New(ab, 0, byte_len);
+              v8::Local<v8::Value> out_buf;
+              if (!state->reused_view.IsEmpty()) {
+                out_buf = state->reused_view.Get(iso);
+              } else {
+                v8::Local<v8::ArrayBuffer> ab =
+                    v8::ArrayBuffer::New(iso, std::move(owned));
+                out_buf = v8::Uint8ClampedArray::New(ab, 0, byte_len);
+              }
 
-              v8::Local<v8::Value> args[] = {
-                  u8, v8::Integer::NewFromUnsigned(iso, w),
+              v8::Local<v8::Value> cb_args[] = {
+                  out_buf, v8::Integer::NewFromUnsigned(iso, w),
                   v8::Integer::NewFromUnsigned(iso, h)};
               std::ignore = state->callback.Get(iso)->Call(
-                  context, v8::Undefined(iso), 3, args);
+                  context, v8::Undefined(iso), 3, cb_args);
             },
-            c->weak_renderer, std::move(c->js_state), std::move(c->store), sz,
-            c->width, c->height));
+            c->weak_renderer, std::move(c->js_state), std::move(c->owned_store),
+            std::move(c->shared_store), sz, c->width, c->height));
     delete c;
   };
 
@@ -255,30 +309,43 @@ void FilamentRenderer::EnqueueReadPixels(v8::Isolate* isolate,
   }
 }
 
-void FilamentRenderer::ReadPixels(v8::Isolate* isolate,
-                                  uint32_t x,
-                                  uint32_t y,
-                                  uint32_t width,
-                                  uint32_t height,
-                                  v8::Local<v8::Function> callback) {
-  EnqueueReadPixels(isolate, nullptr, x, y, width, height, callback);
+void FilamentRenderer::ReadPixels(gin::Arguments* args) {
+  v8::Isolate* isolate = args->isolate();
+  uint32_t x = 0, y = 0, width = 0, height = 0;
+  v8::Local<v8::Function> callback;
+  if (!args->GetNext(&x) || !args->GetNext(&y) || !args->GetNext(&width) ||
+      !args->GetNext(&height) || !args->GetNext(&callback)) {
+    gin_helper::ErrorThrower(isolate).ThrowTypeError(
+        "readPixels requires (x, y, width, height, callback[, targetBuffer])");
+    return;
+  }
+  v8::Local<v8::Value> dest_buffer;
+  args->GetNext(&dest_buffer);
+  EnqueueReadPixels(isolate, nullptr, x, y, width, height, callback,
+                    dest_buffer);
 }
 
-void FilamentRenderer::ReadPixelsFromRenderTarget(
-    v8::Isolate* isolate,
-    FilamentRenderSurface* surface,
-    uint32_t x,
-    uint32_t y,
-    uint32_t width,
-    uint32_t height,
-    v8::Local<v8::Function> callback) {
-  if (!surface || !surface->GetRenderTarget()) {
+void FilamentRenderer::ReadPixelsFromRenderTarget(gin::Arguments* args) {
+  v8::Isolate* isolate = args->isolate();
+  FilamentRenderSurface* surface = nullptr;
+  uint32_t x = 0, y = 0, width = 0, height = 0;
+  v8::Local<v8::Function> callback;
+  if (!args->GetNext(&surface) || !surface || !surface->GetRenderTarget()) {
     gin_helper::ErrorThrower(isolate).ThrowError(
         "Invalid or destroyed FilamentRenderSurface");
     return;
   }
+  if (!args->GetNext(&x) || !args->GetNext(&y) || !args->GetNext(&width) ||
+      !args->GetNext(&height) || !args->GetNext(&callback)) {
+    gin_helper::ErrorThrower(isolate).ThrowTypeError(
+        "readPixelsFromRenderTarget requires (surface, x, y, width, height, "
+        "callback[, targetBuffer])");
+    return;
+  }
+  v8::Local<v8::Value> dest_buffer;
+  args->GetNext(&dest_buffer);
   EnqueueReadPixels(isolate, surface->GetRenderTarget(), x, y, width, height,
-                    callback);
+                    callback, dest_buffer);
 }
 
 void FilamentRenderer::Destroy() {

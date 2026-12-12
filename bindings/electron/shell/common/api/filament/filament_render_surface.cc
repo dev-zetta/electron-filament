@@ -67,11 +67,6 @@ FilamentRenderSurface::FilamentRenderSurface(
     uint32_t width,
     uint32_t height)
     : state_(std::move(state)), size_(width, height) {
-  texture_layer_ = cc::TextureLayer::Create(this);
-  texture_layer_->SetIsDrawable(true);
-  texture_layer_->SetContentsOpaque(true);
-  texture_layer_->SetBounds(size_);
-
   if (!InitializeGpuResources()) {
     LOG(ERROR)
         << "Failed to initialize GPU resources for FilamentRenderSurface";
@@ -105,23 +100,6 @@ bool FilamentRenderSurface::InitializeGpuResources() {
   if (!fil_engine) {
     LOG(ERROR) << "Filament engine not available";
     return false;
-  }
-
-  // Optional SharedImage creation when Chromium GPU compositing is active.
-  if (auto* sii = GetSharedImageInterface()) {
-    shared_image_ = sii->CreateSharedImage(
-        {viz::SinglePlaneFormat::kRGBA_8888,
-         size_,
-         gfx::ColorSpace::CreateSRGB(),
-         kBottomLeft_GrSurfaceOrigin,
-         kPremul_SkAlphaType,
-         gpu::SHARED_IMAGE_USAGE_GLES2_WRITE |
-             gpu::SHARED_IMAGE_USAGE_DISPLAY_READ,
-         "FilamentRenderSurface"},
-        gpu::kNullSurfaceHandle);
-    if (shared_image_) {
-      sync_token_ = sii->GenVerifiedSyncToken();
-    }
   }
 
   swap_chain_ = fil_engine->createSwapChain(

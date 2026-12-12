@@ -60,6 +60,10 @@ class FilamentEngine : public gin_helper::Wrappable<FilamentEngine>,
   v8::Local<v8::Value> CreateCamera(v8::Isolate* isolate);
   v8::Local<v8::Value> CreateSwapChain(v8::Isolate* isolate,
                                        v8::Local<v8::Value> window_handle);
+  v8::Local<v8::Value> CreateChildWindowSwapChain(
+      v8::Isolate* isolate,
+      v8::Local<v8::Value> window_handle,
+      gin_helper::Dictionary bounds);
   v8::Local<v8::Value> CreateMaterial(v8::Isolate* isolate,
                                       v8::Local<v8::Value> package_data);
   v8::Local<v8::Value> CreateVertexBuffer(v8::Isolate* isolate,

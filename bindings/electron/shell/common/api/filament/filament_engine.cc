@@ -264,6 +264,8 @@ void FilamentEngine::BuildPrototype(
       .SetMethod("createView", &FilamentEngine::CreateView)
       .SetMethod("createCamera", &FilamentEngine::CreateCamera)
       .SetMethod("createSwapChain", &FilamentEngine::CreateSwapChain)
+      .SetMethod("createChildWindowSwapChain",
+                 &FilamentEngine::CreateChildWindowSwapChain)
       .SetMethod("createMaterial", &FilamentEngine::CreateMaterial)
       .SetMethod("createVertexBuffer", &FilamentEngine::CreateVertexBuffer)
       .SetMethod("createIndexBuffer", &FilamentEngine::CreateIndexBuffer)
@@ -520,6 +522,83 @@ v8::Local<v8::Value> FilamentEngine::CreateSwapChain(
 
   auto handle = FilamentSwapChain::Create(isolate, state_, swap_chain);
   return handle.IsEmpty() ? v8::Null(isolate).As<v8::Value>() : handle.ToV8();
+}
+
+v8::Local<v8::Value> FilamentEngine::CreateChildWindowSwapChain(
+    v8::Isolate* isolate,
+    v8::Local<v8::Value> window_handle,
+    gin_helper::Dictionary bounds) {
+  filament::Engine* engine = GetEngine();
+  if (!engine) {
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Engine is destroyed or not initialized");
+    return v8::Null(isolate);
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  if (!IsRunningOnX11()) {
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Filament child-window SwapChain on Linux requires X11 Ozone platform "
+        "(--ozone-platform=x11)");
+    return v8::Null(isolate);
+  }
+
+  BaseWindow* base_window = LookupBaseWindowSafely(isolate, window_handle);
+  if (!base_window || !base_window->window()) {
+    gin_helper::ErrorThrower(isolate).ThrowTypeError(
+        "Invalid window handle - must be a live BrowserWindow or BaseWindow");
+    return v8::Null(isolate);
+  }
+
+  uint32_t parent_xid =
+      static_cast<uint32_t>(base_window->window()->GetAcceleratedWidget());
+  if (!parent_xid) {
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Failed to get native parent X11 window handle");
+    return v8::Null(isolate);
+  }
+
+  int x = 0;
+  int y = 0;
+  uint32_t width = 0;
+  uint32_t height = 0;
+  bounds.Get("x", &x);
+  bounds.Get("y", &y);
+  bounds.Get("width", &width);
+  bounds.Get("height", &height);
+  if (width == 0 || height == 0) {
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Child window SwapChain width and height must be > 0");
+    return v8::Null(isolate);
+  }
+
+  uint32_t child_xid =
+      CreateFilamentChildWindow(parent_xid, x, y, width, height);
+  if (!child_xid) {
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Failed to create child X11 window for Filament SwapChain");
+    return v8::Null(isolate);
+  }
+
+  void* native_handle =
+      reinterpret_cast<void*>(static_cast<uintptr_t>(child_xid));
+  auto* swap_chain = engine->createSwapChain(native_handle);
+  if (!swap_chain) {
+    DestroyFilamentChildWindow(child_xid);
+    gin_helper::ErrorThrower(isolate).ThrowError(
+        "Failed to create Filament SwapChain on child X11 window");
+    return v8::Null(isolate);
+  }
+
+  auto handle = FilamentSwapChain::Create(isolate, state_, swap_chain,
+                                          /*owned_by_surface=*/false,
+                                          child_xid);
+  return handle.IsEmpty() ? v8::Null(isolate).As<v8::Value>() : handle.ToV8();
+#else
+  gin_helper::ErrorThrower(isolate).ThrowError(
+      "createChildWindowSwapChain is currently supported on Linux X11");
+  return v8::Null(isolate);
+#endif
 }
 
 v8::Local<v8::Value> FilamentEngine::CreateMaterial(
@@ -1209,8 +1288,6 @@ void FilamentEngine::SetIndirectLight(v8::Isolate* isolate,
     sh[i] = {sh_raw[i * 3], sh_raw[i * 3 + 1], sh_raw[i * 3 + 2]};
   }
 
-  // Build new IndirectLight; note we keep old one alive until Engine::destroy
-  // only if a Scene could still reference it, or destroy if unreferenced.
   auto* new_ibl = filament::IndirectLight::Builder()
                       .irradiance(3, sh.data())
                       .intensity(intensity)
@@ -1219,8 +1296,19 @@ void FilamentEngine::SetIndirectLight(v8::Isolate* isolate,
     LOG(ERROR) << "Failed to create IndirectLight";
     return;
   }
+  filament::IndirectLight* prev_ibl = state_->indirect_light;
   state_->indirect_lights.insert(new_ibl);
   state_->indirect_light = new_ibl;
+  if (prev_ibl && prev_ibl != new_ibl) {
+    for (auto* s : state_->scenes) {
+      if (s && s->getIndirectLight() == prev_ibl) {
+        s->setIndirectLight(new_ibl);
+      }
+    }
+    if (state_->indirect_lights.erase(prev_ibl) > 0) {
+      engine->destroy(prev_ibl);
+    }
+  }
 }
 
 void FilamentEngine::SetSkybox(float r, float g, float b, float a) {
@@ -1234,8 +1322,19 @@ void FilamentEngine::SetSkybox(float r, float g, float b, float a) {
     LOG(ERROR) << "Failed to create Skybox";
     return;
   }
+  filament::Skybox* prev_skybox = state_->skybox;
   state_->skyboxes.insert(new_skybox);
   state_->skybox = new_skybox;
+  if (prev_skybox && prev_skybox != new_skybox) {
+    for (auto* s : state_->scenes) {
+      if (s && s->getSkybox() == prev_skybox) {
+        s->setSkybox(new_skybox);
+      }
+    }
+    if (state_->skyboxes.erase(prev_skybox) > 0) {
+      engine->destroy(prev_skybox);
+    }
+  }
 }
 
 void FilamentEngine::Flush() {
@@ -1387,6 +1486,7 @@ void FilamentEngine::Destroy() {
   auto indirect_lights = std::move(state_->indirect_lights);
   auto skyboxes = std::move(state_->skyboxes);
   auto textures = std::move(state_->textures);
+  auto child_windows = std::move(state_->child_windows);
 
   state_->engine = nullptr;
   state_->indirect_light = nullptr;
@@ -1459,6 +1559,12 @@ void FilamentEngine::Destroy() {
 
   LOG(INFO) << "Destroying Filament engine";
   filament::Engine::destroy(&engine);
+
+#if BUILDFLAG(IS_LINUX)
+  for (uint32_t child_xid : child_windows) {
+    DestroyFilamentChildWindow(child_xid);
+  }
+#endif
 }
 
 const char* FilamentEngine::GetTypeName() {

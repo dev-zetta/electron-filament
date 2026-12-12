@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Filament PBR Studio</title>
+<style>
+  :root {
+    --bg: #0c0f15;
+    --panel: #131822;
+    --panel-alt: #19202d;
+    --border: #253042;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-strong: #0284c7;
+    --ok: #34d399;
+    --err: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    font-size: 12px; user-select: none;
+  }
+  body { display: flex; flex-direction: column; }
+
+  .topbar {
+    height: 44px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .pill {
+    font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 999px;
+    background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.3);
+  }
+  .scene-bar { display: flex; align-items: center; gap: 6px; }
+  button {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 500;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: #222c3e; border-color: #3b4c68; }
+  button.active { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
+  button.primary { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+  button.primary:hover { background: #2563eb; }
+
+  .workspace { flex: 1; display: flex; min-height: 0; }
+  .viewport-wrap {
+    flex: 1; position: relative; background: #07090d;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  #canvas { width: 100%; height: 100%; object-fit: contain; display: block; cursor: grab; }
+  #canvas:active { cursor: grabbing; }
+  .hud {
+    position: absolute; top: 12px; left: 12px; pointer-events: none;
+    background: rgba(9, 12, 18, 0.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
+    padding: 8px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, monospace; color: #e2e8f0;
+    white-space: pre;
+  }
+  .hint {
+    position: absolute; bottom: 12px; left: 12px; pointer-events: none;
+    background: rgba(9, 12, 18, 0.65); padding: 4px 10px; border-radius: 5px;
+    color: var(--muted); font-size: 11px;
+  }
+
+  .sidebar {
+    width: 340px; background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: #0f131c; }
+  .tab {
+    flex: 1; text-align: center; padding: 10px 6px; cursor: pointer;
+    font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); border-bottom: 2px solid transparent;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); }
+
+  .tab-body { flex: 1; overflow-y: auto; padding: 14px; display: none; flex-direction: column; gap: 14px; }
+  .tab-body.active { display: flex; }
+
+  .section-title {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: #7dd3fc; margin-bottom: 8px;
+  }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 6px; }
+  select, input[type="color"] {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 8px; font-size: 12px;
+  }
+  .slider-group { margin-bottom: 8px; }
+  .slider-head { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .slider-val { font-family: ui-monospace, monospace; color: var(--muted); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2px 0; }
+
+  textarea#shader_editor {
+    flex: 1; min-height: 360px; width: 100%; resize: none;
+    background: #0b0e14; color: #dbeafe; border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px; font: 12px/1.45 ui-monospace, SFMono-Regular, monospace;
+    user-select: text; outline: none;
+  }
+  textarea#shader_editor:focus { border-color: var(--accent); }
+  #shader_status {
+    font: 11px/1.4 ui-monospace, monospace; padding: 7px 9px; border-radius: 5px;
+    background: #0b0e14; border: 1px solid var(--border); color: var(--muted);
+    white-space: pre-wrap; max-height: 110px; overflow-y: auto;
+  }
+  #shader_status.ok { border-color: rgba(52,211,153,0.45); color: var(--ok); }
+  #shader_status.err { border-color: rgba(248,113,113,0.45); color: var(--err); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>Filament PBR Studio</span>
+      <span class="pill">Electron 46 · Google Filament v1.81.2</span>
+      <span class="pill" id="top_stats" style="background:rgba(52,211,153,0.14);color:#6ee7b7;border-color:rgba(52,211,153,0.35);font-family:ui-monospace,monospace;">Initializing…</span>
+    </div>
+    <div class="scene-bar">
+      <button id="scene_hero" class="active">Hero Gallery</button>
+      <button id="scene_orrery">Solar Orrery</button>
+      <button id="scene_grid">7×5 PBR Matrix</button>
+      <button id="btn_load_model" class="primary">Open .OBJ / .GLB…</button>
+      <button id="btn_snapshot">Save PNG</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="viewport-wrap" id="viewport_wrap">
+      <canvas id="canvas" width="1040" height="700"></canvas>
+      <div class="hud" id="hud">Starting native Filament engine…</div>
+      <div class="hint">Left-drag: Orbit · Scroll: Zoom · Pure Native C++20 Filament (Zero WebGL)</div>
+    </div>
+
+    <div class="sidebar">
+      <div class="tabs">
+        <div class="tab active" data-tab="surface">Surface</div>
+        <div class="tab" data-tab="lighting">Light &amp; Cam</div>
+        <div class="tab" data-tab="shader">Live .mat</div>
+      </div>
+
+      <!-- TAB 1: SURFACE & ENGINE -->
+      <div class="tab-body active" id="tab_surface">
+        <div>
+          <div class="section-title">Native GPU Engine</div>
+          <div class="row">
+            <span>Backend API</span>
+            <select id="backend">
+              <option value="opengl">OpenGL 4.6</option>
+              <option value="vulkan">Vulkan 1.3</option>
+            </select>
+          </div>
+          <div class="row">
+            <span>Presentation</span>
+            <select id="present_mode">
+              <option value="canvas">Pipelined Canvas (Ring)</option>
+              <option value="swapchain">HW SwapChain (0-Copy)</option>
+            </select>
+          </div>
+          <label class="check"><input type="checkbox" id="post_proc" checked /> ACES Tone Mapping + FXAA</label>
+        </div>
+        <hr />
+        <div>
+          <div class="section-title">PBR Material Parameters</div>
+          <div class="row">
+            <span>Base Color</span>
+            <input type="color" id="base_color" value="#f2c76b" />
+          </div>
+          <div class="row">
+            <span>Live Texture (`setImage`)</span>
+            <select id="tex_pattern">
+              <option value="brushed">Brushed Metal</option>
+              <option value="checker">Checkerboard</option>
+              <option value="carbon">Carbon Fiber</option>
+              <option value="marble">Veined Marble</option>
+              <option value="uvgrid">UV Calibration</option>
+              <option value="planet">Gas Giant</option>
+            </select>
+          </div>
+          <label class="check"><input type="checkbox" id="use_tex" checked /> Apply Albedo Texture</label>
+
+          <div class="slider-group">
+            <div class="slider-head"><span>Metallic</span><span class="slider-val" id="metallic_val">0.38</span></div>
+            <input type="range" id="metallic" min="0" max="1" step="0.02" value="0.38" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Roughness</span><span class="slider-val" id="roughness_val">0.22</span></div>
+            <input type="range" id="roughness" min="0.05" max="1" step="0.02" value="0.22" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Reflectance</span><span class="slider-val" id="reflectance_val">0.72</span></div>
+            <input type="range" id="reflectance" min="0" max="1" step="0.02" value="0.72" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Clear Coat</span><span class="slider-val" id="clearcoat_val">0.55</span></div>
+            <input type="range" id="clearcoat" min="0" max="1" step="0.02" value="0.55" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Coat Roughness</span><span class="slider-val" id="cc_rough_val">0.12</span></div>
+            <input type="range" id="cc_rough" min="0.05" max="1" step="0.02" value="0.12" />
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: LIGHTING & CAMERA -->
+      <div class="tab-body" id="tab_lighting">
+        <div>
+          <div class="section-title">9-Band SH IBL &amp; Lights</div>
+          <div class="row">
+            <span>Environment Preset</span>
+            <select id="preset">
+              <option value="studio">Studio Neutral</option>
+              <option value="sunset">Golden Sunset</option>
+              <option value="alpine">Alpine Cool</option>
+              <option value="neon">Cyber Neon</option>
+            </select>
+          </div>
+          <label class="check"><input type="checkbox" id="point_light" checked /> Accent Point Light</label>
+          <div class="slider-group">
+            <div class="slider-head"><span>Sun Azimuth</span><span class="slider-val" id="sun_az_val">42°</span></div>
+            <input type="range" id="sun_az" min="0" max="360" step="1" value="42" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Sun Elevation</span><span class="slider-val" id="sun_el_val">48°</span></div>
+            <input type="range" id="sun_el" min="5" max="88" step="1" value="48" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Sun Intensity</span><span class="slider-val" id="sun_int_val">110000 lx</span></div>
+            <input type="range" id="sun_int" min="0" max="220000" step="5000" value="110000" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>IBL Intensity</span><span class="slider-val" id="ibl_int_val">34000 lx</span></div>
+            <input type="range" id="ibl_int" min="0" max="80000" step="2000" value="34000" />
+          </div>
+        </div>
+        <hr />
+        <div>
+          <div class="section-title">Physical Camera</div>
+          <label class="check"><input type="checkbox" id="ortho" /> Orthographic Projection</label>
+          <label class="check"><input type="checkbox" id="auto_orbit" checked /> Auto-Orbit Camera</label>
+          <div class="slider-group">
+            <div class="slider-head"><span>Exposure</span><span class="slider-val" id="ev_val">0 EV</span></div>
+            <input type="range" id="ev" min="-3" max="3" step="0.1" value="0" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-head"><span>Perspective FOV</span><span class="slider-val" id="fov_val">42°</span></div>
+            <input type="range" id="fov" min="20" max="85" step="1" value="42" />
+          </div>
+          <button id="btn_reset_cam" style="width:100%;margin-top:4px;">Reset Camera</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: LIVE .MAT SHADER EDITOR -->
+      <div class="tab-body" id="tab_shader">
+        <div class="section-title">Runtime `matc` Shader Hot-Reload (v81)</div>
+        <textarea id="shader_editor" spellcheck="false"></textarea>
+        <button id="btn_compile_mat" class="primary" style="width:100%;padding:8px;">Compile &amp; Hot-Reload with `matc`</button>
+        <div id="shader_status">Ready. Edit GLSL fragment shader above and click Compile to hot-reload live.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const { ipcRenderer } = require('electron');
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const hud = document.getElementById('hud');
+const topStats = document.getElementById('top_stats');
+const wrap = document.getElementById('viewport_wrap');
+
+let imgData = null;
+let frames = 0, fpsT0 = performance.now(), fps = 0;
+let firstFrameNotified = false;
+
+let cam = { yaw: 0.62, pitch: 0.34, distance: 7.4, fov: 42, ortho: false, autoOrbit: true };
+let dragging = false, lx = 0, ly = 0;
+
+function hexToRgb01(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+// Frame receiver
+ipcRenderer.on('studio:frame', (_ev, p) => {
+  if (!p || !p.pixels) return;
+  if (canvas.width !== p.width || canvas.height !== p.height || !imgData) {
+    canvas.width = p.width;
+    canvas.height = p.height;
+    imgData = ctx.createImageData(p.width, p.height);
+  }
+  const bytes = new Uint8Array(p.pixels.buffer, p.pixels.byteOffset, p.pixels.byteLength);
+  if (bytes.byteLength === imgData.data.byteLength) {
+    imgData.data.set(bytes);
+    ctx.putImageData(imgData, 0, 0);
+  }
+  ipcRenderer.send('studio:frame-ack');
+
+  frames++;
+  const now = performance.now();
+  if (now - fpsT0 >= 500) {
+    fps = Math.round((frames * 1000) / (now - fpsT0));
+    frames = 0;
+    fpsT0 = now;
+  }
+
+  topStats.textContent = `${p.backend.toUpperCase()} · ${fps} FPS · ${p.width}×${p.height} · ${p.triCount.toLocaleString()} tris`;
+  hud.style.display = 'block';
+  hud.textContent =
+    `Filament v1.81.2 (${p.backend.toUpperCase()})  ·  ${fps} FPS\n` +
+    `${p.width}×${p.height}  ·  ${p.entityCount} entities  ·  ${p.triCount.toLocaleString()} tris  ·  ${p.ortho ? 'ORTHO' : 'PERSP'}  ·  Pipelined Ring`;
+
+  if (!firstFrameNotified && p.triCount > 0) {
+    firstFrameNotified = true;
+    ipcRenderer.send('studio:verify-ready', {
+      width: p.width, height: p.height, backend: p.backend,
+      entityCount: p.entityCount, triCount: p.triCount, frameMs: p.frameMs,
+    });
+  }
+});
+
+ipcRenderer.on('studio:telemetry', (_ev, t) => {
+  if (!t) return;
+  topStats.textContent = `${t.backend.toUpperCase()} · ${t.fps} FPS (${t.frameMs} ms GPU) · ${t.width}×${t.height} · 0-Copy SwapChain`;
+  hud.style.display = 'none';
+});
+
+// Tabs
+document.querySelectorAll('.tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+    document.querySelectorAll('.tab-body').forEach((b) => b.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab_' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// Scene buttons
+const sceneBtns = {
+  hero: document.getElementById('scene_hero'),
+  orrery: document.getElementById('scene_orrery'),
+  grid: document.getElementById('scene_grid'),
+};
+function setActiveSceneBtn(id) {
+  Object.entries(sceneBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === id));
+}
+Object.entries(sceneBtns).forEach(([id, btn]) => {
+  btn.addEventListener('click', async () => {
+    setActiveSceneBtn(id);
+    const st = await ipcRenderer.invoke('studio:update-settings', { sceneId: id });
+    if (st?.camera) Object.assign(cam, st.camera);
+  });
+});
+
+document.getElementById('btn_load_model').addEventListener('click', async () => {
+  const res = await ipcRenderer.invoke('studio:load-model');
+  if (res?.ok) {
+    setActiveSceneBtn('custom');
+    if (res.state?.camera) Object.assign(cam, res.state.camera);
+  } else if (res?.error) {
+    alert('Model load failed: ' + res.error);
+  }
+});
+
+document.getElementById('btn_snapshot').addEventListener('click', async () => {
+  await ipcRenderer.invoke('studio:save-snapshot');
+});
+
+// Controls
+document.getElementById('backend').addEventListener('change', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { backend: e.target.value });
+});
+document.getElementById('present_mode').addEventListener('change', (e) => {
+  const r = wrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  ipcRenderer.send('studio:resize', {
+    x: r.left * dpr, y: r.top * dpr, width: r.width * dpr, height: r.height * dpr,
+  });
+  ipcRenderer.invoke('studio:update-settings', { presentationMode: e.target.value });
+});
+document.getElementById('post_proc').addEventListener('change', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { postProcessing: e.target.checked });
+});
+document.getElementById('base_color').addEventListener('input', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { baseColor: hexToRgb01(e.target.value) });
+});
+document.getElementById('tex_pattern').addEventListener('change', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { texturePattern: e.target.value });
+});
+document.getElementById('use_tex').addEventListener('change', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { useTexture: e.target.checked });
+});
+document.getElementById('point_light').addEventListener('change', (e) => {
+  ipcRenderer.invoke('studio:update-settings', { pointLight: e.target.checked });
+});
+document.getElementById('preset').addEventListener('change', async (e) => {
+  const st = await ipcRenderer.invoke('studio:update-settings', { preset: e.target.value });
+  if (st?.settings) {
+    document.getElementById('sun_int').value = st.settings.sunIntensity;
+    document.getElementById('sun_int_val').textContent = st.settings.sunIntensity + ' lx';
+    document.getElementById('ibl_int').value = st.settings.iblIntensity;
+    document.getElementById('ibl_int_val').textContent = st.settings.iblIntensity + ' lx';
+  }
+});
+
+function bindSlider(id, key, suffix) {
+  const el = document.getElementById(id);
+  const val = document.getElementById(id + '_val');
+  el.addEventListener('input', () => {
+    const v = parseFloat(el.value);
+    val.textContent = v + suffix;
+    ipcRenderer.invoke('studio:update-settings', { [key]: v });
+  });
+}
+bindSlider('metallic', 'metallic', '');
+bindSlider('roughness', 'roughness', '');
+bindSlider('reflectance', 'reflectance', '');
+bindSlider('clearcoat', 'clearCoat', '');
+bindSlider('cc_rough', 'clearCoatRoughness', '');
+bindSlider('sun_az', 'sunAzimuth', '°');
+bindSlider('sun_el', 'sunElevation', '°');
+bindSlider('sun_int', 'sunIntensity', ' lx');
+bindSlider('ibl_int', 'iblIntensity', ' lx');
+bindSlider('ev', 'exposureEV', ' EV');
+
+document.getElementById('ortho').addEventListener('change', (e) => {
+  cam.ortho = e.target.checked;
+  ipcRenderer.send('studio:update-camera', { ortho: cam.ortho });
+});
+document.getElementById('auto_orbit').addEventListener('change', (e) => {
+  cam.autoOrbit = e.target.checked;
+  ipcRenderer.send('studio:update-camera', { autoOrbit: cam.autoOrbit });
+});
+document.getElementById('fov').addEventListener('input', (e) => {
+  cam.fov = parseFloat(e.target.value);
+  document.getElementById('fov_val').textContent = cam.fov + '°';
+  ipcRenderer.send('studio:update-camera', { fov: cam.fov });
+});
+document.getElementById('btn_reset_cam').addEventListener('click', () => {
+  cam.yaw = 0.62; cam.pitch = 0.34; cam.distance = 7.4; cam.fov = 42;
+  document.getElementById('fov').value = 42;
+  document.getElementById('fov_val').textContent = '42°';
+  ipcRenderer.send('studio:update-camera', { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance, fov: cam.fov });
+});
+
+// Mouse orbit & zoom
+canvas.addEventListener('mousedown', (e) => {
+  dragging = true; lx = e.clientX; ly = e.clientY;
+  if (cam.autoOrbit) {
+    cam.autoOrbit = false;
+    document.getElementById('auto_orbit').checked = false;
+    ipcRenderer.send('studio:update-camera', { autoOrbit: false });
+  }
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  lx = e.clientX; ly = e.clientY;
+  cam.yaw -= dx * 0.008;
+  cam.pitch = Math.max(-1.4, Math.min(1.4, cam.pitch + dy * 0.008));
+  ipcRenderer.send('studio:update-camera', { yaw: cam.yaw, pitch: cam.pitch });
+});
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  cam.distance = Math.max(2.2, Math.min(28, cam.distance * (1 + Math.sign(e.deltaY) * 0.1)));
+  ipcRenderer.send('studio:update-camera', { distance: cam.distance });
+}, { passive: false });
+
+// Live matc shader compiler
+document.getElementById('btn_compile_mat').addEventListener('click', async () => {
+  const statusEl = document.getElementById('shader_status');
+  statusEl.className = '';
+  statusEl.textContent = 'Compiling with matc (MATERIAL_VERSION = 81)…';
+  const res = await ipcRenderer.invoke('studio:compile-mat', document.getElementById('shader_editor').value);
+  if (res?.ok) {
+    statusEl.className = 'ok';
+    statusEl.textContent = `✓ Hot-reloaded in ${res.compileMs} ms (${(res.bytes / 1024).toFixed(1)} KB .filamat)`;
+  } else {
+    statusEl.className = 'err';
+    statusEl.textContent = `✗ matc failed (${res?.compileMs || 0} ms):\n${res?.error || 'Unknown error'}`;
+  }
+});
+
+// Resize observer
+new ResizeObserver(() => {
+  const r = wrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  if (r.width > 120 && r.height > 120) {
+    ipcRenderer.send('studio:resize', {
+      x: r.left * dpr, y: r.top * dpr, width: r.width * dpr, height: r.height * dpr,
+    });
+  }
+}).observe(wrap);
+
+// Boot
+window.addEventListener('DOMContentLoaded', async () => {
+  const r = wrap.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const state = await ipcRenderer.invoke('studio:init', {
+    x: r.left * dpr, y: r.top * dpr,
+    width: (r.width || 1040) * dpr, height: (r.height || 700) * dpr,
+  });
+  if (state?.matSource) {
+    document.getElementById('shader_editor').value = state.matSource;
+  }
+});
+</script>
+</body>
+</html>

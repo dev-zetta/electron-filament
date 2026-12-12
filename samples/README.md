@@ -14,6 +14,7 @@ Run any demo via [`../scripts/run-example.sh`](../scripts/run-example.sh):
 
 | Demo | Description | Quick Command |
 | :--- | :--- | :--- |
+| [filament-studio/main.js](filament-studio/main.js) | **Flagship Native PBR Studio**: OpenGL/Vulkan switching, Hero Gallery / Solar Orrery / 7×5 PBR Matrix, `.obj` & `.glb` model loader, live `matc` `.mat` shader hot-reload, dynamic `setImage()` procedural textures, 9-band SH IBL + point/sun lights, persp/ortho camera, and PNG export | `./scripts/run-example.sh studio` |
 | [example-filament-pbr.js](example-filament-pbr.js) | 7×5 physically-based sphere showcase with orbiting camera, directional Sun, 9-band SH IBL, skybox, ACES tone mapping, and FXAA (`1280×720`) | `./scripts/run-example.sh pbr` |
 | [example-filament-scene.js](example-filament-scene.js) | Multi-object colored 3D scene with orbiting camera and ground plane (`1024×768`) | `./scripts/run-example.sh scene` |
 | [example-filament-cube.js](example-filament-cube.js) | Smoothly rotating 3D cube rendered to an offscreen `FilamentRenderSurface` and streamed to `<canvas>` (`800×600`) | `./scripts/run-example.sh cube` |

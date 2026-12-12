@@ -102,6 +102,22 @@ class FilamentEngine extends EventEmitter {
     return swapChain;
   }
 
+  createChildWindowSwapChain(
+    window: Electron.BaseWindow,
+    bounds: Electron.FilamentChildWindowBounds
+  ): Electron.FilamentSwapChain {
+    this._checkDestroyed();
+    if (!window || typeof window !== 'object') {
+      throw new Error('Invalid window: must be a BrowserWindow or BaseWindow instance');
+    }
+    if (!bounds || typeof bounds !== 'object') {
+      throw new Error('Invalid bounds: must provide { x?, y?, width, height }');
+    }
+    const swapChain = this._engine.createChildWindowSwapChain(window, bounds);
+    if (!swapChain) throw new Error('Failed to create child window swap chain');
+    return swapChain;
+  }
+
   createMaterial(packageData: ArrayBuffer | ArrayBufferView): Electron.FilamentMaterial {
     this._checkDestroyed();
     if (!packageData || (!(packageData instanceof ArrayBuffer) && !ArrayBuffer.isView(packageData))) {

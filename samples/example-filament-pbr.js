@@ -8,7 +8,7 @@
  *   electron-chromium/src/out/Testing/electron example-filament-pbr.js
  */
 
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -41,6 +41,7 @@ let n=0,t0=performance.now(),fps=0;
 ipcRenderer.on('frame',(ev,buf)=>{
   imgData.data.set(new Uint8Array(buf.buffer,buf.byteOffset,buf.byteLength));
   ctx.putImageData(imgData,0,0);
+  ipcRenderer.send('frame-ack');
   n++;const now=performance.now();
   if(now-t0>=1000){fps=n;n=0;t0=now;}
   hud.textContent='PBR + IBL | '+fps+' fps | ${W}×${H}\\n'
@@ -223,14 +224,35 @@ function run(win) {
   console.log('Created', entities.length, 'PBR spheres');
 
   const t0 = Date.now();
-  let readbackInFlight = false;
+  const RING_SIZE = 4;
+  const ringBuffers = Array.from({ length: RING_SIZE }, () => new Uint8Array(PIXEL_BYTES));
+  const slotBusy = new Uint8Array(RING_SIZE);
+  let ringHead = 0;
+  let readbacksInFlight = 0;
+  let ipcInFlight = 0;
   let timerId = null;
+
+  ipcMain.on('frame-ack', () => {
+    if (ipcInFlight > 0) ipcInFlight--;
+  });
 
   app.on('before-quit', () => {
     if (timerId) clearTimeout(timerId);
     try { surface.destroy(); } catch {}
     if (!engine.isDestroyed) engine.destroy();
   });
+
+  function acquireRingSlot() {
+    for (let i = 0; i < RING_SIZE; i++) {
+      const idx = (ringHead + i) % RING_SIZE;
+      if (!slotBusy[idx]) {
+        slotBusy[idx] = 1;
+        ringHead = (idx + 1) % RING_SIZE;
+        return idx;
+      }
+    }
+    return -1;
+  }
 
   function frame() {
     if (win.isDestroyed() || engine.isDestroyed) return;
@@ -245,20 +267,26 @@ function run(win) {
       [0, 1, 0]
     );
 
-    if (!readbackInFlight && renderer.beginFrame(swapChain)) {
+    if (renderer.beginFrame(swapChain)) {
       renderer.render(view);
-      readbackInFlight = true;
-      renderer.readPixelsFromRenderTarget(surface, 0, 0, W, H, (pixels) => {
-        readbackInFlight = false;
-        if (win.isDestroyed()) return;
-        win.webContents.send('frame', Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength));
-      });
-      renderer.endFrame();
-    } else if (renderer.beginFrame(swapChain)) {
+      if (readbacksInFlight < 3 && ipcInFlight < 2) {
+        const slot = acquireRingSlot();
+        if (slot !== -1) {
+          const targetBuf = ringBuffers[slot];
+          readbacksInFlight++;
+          renderer.readPixelsFromRenderTarget(surface, 0, 0, W, H, (pixels) => {
+            readbacksInFlight--;
+            slotBusy[slot] = 0;
+            if (win.isDestroyed() || ipcInFlight >= 2) return;
+            ipcInFlight++;
+            win.webContents.send('frame', Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+          }, targetBuf);
+        }
+      }
       renderer.endFrame();
     }
 
-    timerId = setTimeout(frame, 16);
+    timerId = setTimeout(frame, 8);
   }
   frame();
 }

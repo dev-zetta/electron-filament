@@ -55,6 +55,7 @@ struct FilamentEngineState {
   std::unordered_set<filament::IndirectLight*> indirect_lights;
   std::unordered_set<filament::Skybox*> skyboxes;
   std::unordered_set<filament::Texture*> textures;
+  std::unordered_set<uint32_t> child_windows;
 };
 
 // Base class providing runtime type-tag validation on top of

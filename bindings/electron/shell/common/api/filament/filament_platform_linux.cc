@@ -50,10 +50,51 @@ uint32_t CreateFilamentChildWindow(uint32_t parent_xid,
       return 0;
     }
 
-    XMapWindow(display, child);
+    XMapRaised(display, child);
     XFlush(display);
     return static_cast<uint32_t>(child);
   });
+}
+
+void MoveResizeFilamentChildWindow(uint32_t child_xid,
+                                   int x,
+                                   int y,
+                                   unsigned int width,
+                                   unsigned int height) {
+  if (!child_xid || !IsRunningOnX11() || width == 0 || height == 0) {
+    return;
+  }
+  auto* connection = x11::Connection::Get();
+  if (!connection) {
+    return;
+  }
+  Display* display = connection->GetXlibDisplay().display();
+  if (!display) {
+    return;
+  }
+  XMoveResizeWindow(display, static_cast<Window>(child_xid), x, y, width,
+                    height);
+  XFlush(display);
+}
+
+void SetFilamentChildWindowVisible(uint32_t child_xid, bool visible) {
+  if (!child_xid || !IsRunningOnX11()) {
+    return;
+  }
+  auto* connection = x11::Connection::Get();
+  if (!connection) {
+    return;
+  }
+  Display* display = connection->GetXlibDisplay().display();
+  if (!display) {
+    return;
+  }
+  if (visible) {
+    XMapRaised(display, static_cast<Window>(child_xid));
+  } else {
+    XUnmapWindow(display, static_cast<Window>(child_xid));
+  }
+  XFlush(display);
 }
 
 void DestroyFilamentChildWindow(uint32_t child_xid) {

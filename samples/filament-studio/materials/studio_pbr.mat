@@ -1,0 +1,32 @@
+material {
+    name : "Filament Studio PBR",
+    shadingModel : lit,
+    blending : opaque,
+    doubleSided : true,
+    parameters : [
+        { type : sampler2d, name : albedoMap },
+        { type : float,     name : useTexture },
+        { type : float3,    name : baseColor },
+        { type : float,     name : roughness },
+        { type : float,     name : metallic },
+        { type : float,     name : reflectance },
+        { type : float,     name : clearCoat },
+        { type : float,     name : clearCoatRoughness },
+        { type : float3,    name : emissiveColor }
+    ],
+    requires : [ position, uv0 ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float4 tex = texture(materialParams_albedoMap, getUV0());
+        material.baseColor.rgb = mix(materialParams.baseColor, tex.rgb * materialParams.baseColor, materialParams.useTexture);
+        material.roughness = materialParams.roughness;
+        material.metallic = materialParams.metallic;
+        material.reflectance = materialParams.reflectance;
+        material.clearCoat = materialParams.clearCoat;
+        material.clearCoatRoughness = materialParams.clearCoatRoughness;
+        material.emissive.rgb = materialParams.emissiveColor;
+    }
+}

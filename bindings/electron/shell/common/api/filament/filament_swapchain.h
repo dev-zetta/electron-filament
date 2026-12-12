@@ -26,11 +26,14 @@ class FilamentSwapChain : public gin_helper::Wrappable<FilamentSwapChain> {
       v8::Isolate* isolate,
       std::shared_ptr<FilamentEngineState> state,
       filament::SwapChain* swapchain,
-      bool owned_by_surface = false);
+      bool owned_by_surface = false,
+      uint32_t child_xid = 0);
   static void BuildPrototype(v8::Isolate* isolate,
                              v8::Local<v8::FunctionTemplate> prototype);
   const char* GetTypeName();
 
+  void SetBounds(int x, int y, uint32_t width, uint32_t height);
+  void SetVisible(bool visible);
   void Destroy();
   void Invalidate() { swapchain_ = nullptr; }
 
@@ -45,13 +48,15 @@ class FilamentSwapChain : public gin_helper::Wrappable<FilamentSwapChain> {
  protected:
   FilamentSwapChain(std::shared_ptr<FilamentEngineState> state,
                     filament::SwapChain* swapchain,
-                    bool owned_by_surface);
+                    bool owned_by_surface,
+                    uint32_t child_xid);
   ~FilamentSwapChain() override;
 
  private:
   std::shared_ptr<FilamentEngineState> state_;
   filament::SwapChain* swapchain_;
   bool owned_by_surface_ = false;
+  uint32_t child_xid_ = 0;
   base::WeakPtrFactory<FilamentSwapChain> weak_factory_{this};
 };
 

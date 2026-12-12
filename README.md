@@ -5,7 +5,7 @@
 [![Electron](https://img.shields.io/badge/Electron-46--x--y%20(Chromium%20160)-47848F?logo=electron)](bindings/electron)
 [![Filament](https://img.shields.io/badge/Google%20Filament-v1.81.2-4285F4?logo=google)](bindings/filament/build-for-electron.sh)
 [![Node.js](https://img.shields.io/badge/Node.js-v26.15.0%20%7C%20V8%2016.0-339933?logo=nodedotjs)](bindings/electron/lib/browser/api/filament.ts)
-[![Tests](https://img.shields.io/badge/Visual%20%26%20Unit%20Tests-25%2F25%20Passing-brightgreen)](tests/README.md)
+[![Tests](https://img.shields.io/badge/Visual%20%26%20Unit%20Tests-26%2F26%20Passing-brightgreen)](tests/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Native C++20 (`gin_helper`) integration of **[Google's Filament](https://github.com/google/filament) physically-based real-time 3D rendering engine (`v1.81.2`)** directly inside **[Electron](https://github.com/electron/electron) (`46-x-y`, Chromium `160.0.8195.20`, Node.js `v26.15.0`, V8 `16.0.141.13`)**.
@@ -55,7 +55,7 @@ All screenshots below are rendered and pixel-verified by [`tests/test-filament-v
 | [`bindings/`](bindings/) | 14 C++20 `gin_helper` wrapper classes, GN build configs, TypeScript API & `.d.ts` typings, and Filament Chromium-ABI build script | [`bindings/electron/shell/common/api/filament/`](bindings/electron/shell/common/api/filament/) |
 | [`patches/`](patches/) | Reproducible `git am` patch series for Electron `46-x-y` and Filament `v1.81.2` | [`patches/electron-46-filament.patch`](patches/electron-46-filament.patch) |
 | [`tests/`](tests/README.md) | 5-scene GPU visual test runner + 20-test API/lifecycle regression suite + material & backend checks | [`tests/README.md`](tests/README.md) |
-| [`samples/`](samples/README.md) | Interactive `BrowserWindow` 3D demos (`pbr`, `scene`, `cube`, `triangle`), 8 progressive tutorials, and SDL ports | [`samples/README.md`](samples/README.md) |
+| [`samples/`](samples/README.md) | Flagship **Filament PBR Studio** (`studio`), interactive `BrowserWindow` 3D demos (`pbr`, `scene`, `cube`, `triangle`), 8 progressive tutorials, and SDL ports | [`samples/README.md`](samples/README.md) |
 | [`materials/`](materials/) | Precompiled `MATERIAL_VERSION = 81` `.filamat` shader packages and `.mat` sources | [`materials/lit_opaque.mat`](materials/lit_opaque.mat) |
 | [`scripts/`](scripts/README.md) | Patch installer, incremental build scripts (pinned Ninja `1.12.1`), release packager, and sample runner | [`scripts/README.md`](scripts/README.md) |
 | [`docker/`](docker/README.md) | Multi-stage [`Dockerfile`](Dockerfile) (`patch-verifier`, `filament-sdk`, `electron-builder`) & container build entrypoint | [`docker/README.md`](docker/README.md) |
@@ -89,8 +89,8 @@ All native wrappers live in [`bindings/electron/shell/common/api/filament/`](bin
 
 | Wrapper Class | Source | Capabilities |
 | :--- | :--- | :--- |
-| `FilamentEngine` | [`filament_engine.cc`](bindings/electron/shell/common/api/filament/filament_engine.cc) | Backend & feature-level selection, resource factories, `.filamat` chunk/version validation, renderable/light builders, IBL/Skybox, deterministic reverse-dependency shutdown |
-| `FilamentRenderer` | [`filament_renderer.cc`](bindings/electron/shell/common/api/filament/filament_renderer.cc) | `beginFrame`, `render`, `renderStandaloneView`, `endFrame`, `setClearOptions`, zero-copy V8-Sandbox `readPixels` & `readPixelsFromRenderTarget` |
+| `FilamentEngine` | [`filament_engine.cc`](bindings/electron/shell/common/api/filament/filament_engine.cc) | Backend & feature-level selection, resource factories, zero-copy X11 child-window `createChildWindowSwapChain`, `.filamat` chunk/version validation, renderable/light builders, leak-free IBL/Skybox hot-swap, deterministic reverse-dependency shutdown |
+| `FilamentRenderer` | [`filament_renderer.cc`](bindings/electron/shell/common/api/filament/filament_renderer.cc) | `beginFrame`, `render`, `renderStandaloneView`, `endFrame`, `setClearOptions`, zero-copy V8-Sandbox & zero-alloc ring-buffer `readPixels` / `readPixelsFromRenderTarget` |
 | `FilamentRenderSurface` | [`filament_render_surface.cc`](bindings/electron/shell/common/api/filament/filament_render_surface.cc) | Offscreen `RenderTarget` (RGBA8 color + DEPTH24 + headless `SwapChain`) with live `resize` propagation to bound `FilamentView`s and optional Chromium `SharedImage` |
 | `FilamentScene` | [`filament_scene.cc`](bindings/electron/shell/common/api/filament/filament_scene.cc) | `addEntity`, `removeEntity`, `setSkybox`, `setIndirectLight` |
 | `FilamentView` | [`filament_view.cc`](bindings/electron/shell/common/api/filament/filament_view.cc) | `setScene`, `setCamera`, `setViewport`, `setPostProcessingEnabled`, `setRenderTarget` |
@@ -101,7 +101,7 @@ All native wrappers live in [`bindings/electron/shell/common/api/filament/`](bin
 | `FilamentIndexBuffer` | [`filament_index_buffer.cc`](bindings/electron/shell/common/api/filament/filament_index_buffer.cc) | `uint16` / `uint32` index buffers + async-safe `setBuffer` staging |
 | `FilamentTexture` | [`filament_texture.cc`](bindings/electron/shell/common/api/filament/filament_texture.cc) | 2D & cubemap textures (`RGBA8`, `SRGB8_A8`, `RGB8`, `R11F_G11F_B10F`, `RGBA16F`, `RGBA32F`) + dynamic `setImage(level, data)` |
 | `FilamentTransformManager` | [`filament_transform_manager.cc`](bindings/electron/shell/common/api/filament/filament_transform_manager.cc) | `setTransform` (4×4 `mat4f`), `getTransform`, non-clobbering TRS `setPosition` / `setRotation` / `setScale` |
-| `FilamentSwapChain` | [`filament_swapchain.cc`](bindings/electron/shell/common/api/filament/filament_swapchain.cc) | Native window `AcceleratedWidget` and headless pbuffer swap chains |
+| `FilamentSwapChain` | [`filament_swapchain.cc`](bindings/electron/shell/common/api/filament/filament_swapchain.cc) | Native window `AcceleratedWidget`, zero-copy X11 child subwindow (`setBounds`, `setVisible`), and headless pbuffer swap chains |
 | `FilamentEntity` | [`filament_entity.cc`](bindings/electron/shell/common/api/filament/filament_entity.cc) | Entity ID wrapper |
 
 ---
@@ -200,7 +200,7 @@ docker run --rm -it -e RELEASE_TAG=v0.1.0 -v "$(pwd):/workspace" electron-filame
 See [`tests/README.md`](tests/README.md) and [`samples/README.md`](samples/README.md) for all suites and demos:
 
 ```bash
-# 1. 20-test unit, lifecycle, & error-handling regression suite
+# 1. 21-test unit, lifecycle, child-window SwapChain & error-handling regression suite
 ./scripts/run-example.sh test
 
 # 2. .filamat v81 material loading verification
@@ -209,7 +209,8 @@ See [`tests/README.md`](tests/README.md) and [`samples/README.md`](samples/READM
 # 3. 5-pipeline GPU visual validation & PNG screenshot suite
 ./scripts/run-example.sh visual --screenshot-dir=./screenshots
 
-# 4. Interactive BrowserWindow 3D demos & tutorials (1..8)
+# 4. Flagship Native PBR Studio, interactive 3D demos & tutorials (1..8)
+./scripts/run-example.sh studio
 ./scripts/run-example.sh pbr
 ./scripts/run-example.sh scene
 ./scripts/run-example.sh cube

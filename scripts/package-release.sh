@@ -15,7 +15,8 @@ if [[ "${1:-}" == "--upload" ]]; then
   UPLOAD_TAG="${2:?--upload requires a release tag (e.g. v0.1.0)}"
 fi
 
-RELEASE_TAG="${UPLOAD_TAG:-${RELEASE_TAG:-v0.1.0}}"
+RELEASE_TAG="${UPLOAD_TAG:-${RELEASE_TAG:-v0.2.0}}"
+rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
 echo "==> Packaging release artifacts for ${RELEASE_TAG} into ${DIST_DIR}..."
@@ -26,7 +27,7 @@ tar -C "$ROOT_DIR" -czf "$DIST_DIR/electron-filament-patches-${RELEASE_TAG}.tar.
 
 # 2. Precompiled MATERIAL_VERSION 81 .filamat material bundle
 tar -C "$ROOT_DIR" -czf "$DIST_DIR/filament-materials-v81-${RELEASE_TAG}.tar.gz" \
-  materials
+  materials samples/filament-studio/materials
 
 # 3. Chromium-ABI Filament v1.81.2 static SDK (if built locally in ./filament/install)
 if [[ -d "$ROOT_DIR/filament/install/lib" ]]; then
@@ -107,6 +108,17 @@ if [[ -n "$UPLOAD_TAG" ]]; then
       --title "Electron 46 + Filament v1.81.2 (${UPLOAD_TAG})" \
       --generate-notes
   else
+    EXISTING_SUMS="$(mktemp)"
+    if gh release download "$UPLOAD_TAG" -p SHA256SUMS.txt -O "$EXISTING_SUMS" --clobber &>/dev/null; then
+      while read -r sum fname; do
+        [[ -z "${fname:-}" ]] && continue
+        if [[ ! -f "$DIST_DIR/$fname" ]]; then
+          echo "$sum  $fname" >> "$DIST_DIR/SHA256SUMS.txt"
+        fi
+      done < "$EXISTING_SUMS"
+      sort -k2 -u "$DIST_DIR/SHA256SUMS.txt" -o "$DIST_DIR/SHA256SUMS.txt"
+    fi
+    rm -f "$EXISTING_SUMS"
     gh release upload "$UPLOAD_TAG" "$DIST_DIR"/* --clobber
   fi
   echo "✅ Uploaded release assets to ${UPLOAD_TAG}"

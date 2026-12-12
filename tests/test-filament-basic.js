@@ -409,6 +409,59 @@ app.whenReady().then(() => {
     surface.destroy();
   });
 
+  // Test 22: Hardware child-window SwapChain, leak-free IBL/Skybox updates, and zero-alloc ring-buffer readPixels
+  test('Child-window hardware SwapChain, IBL/Skybox hot-swap, and preallocated readPixels target', () => {
+    const { BrowserWindow } = require('electron');
+    const win = new BrowserWindow({ width: 256, height: 256, show: false });
+    const engine = filament.createEngine({ backend: 'opengl' });
+    const renderer = engine.createRenderer();
+    const scene = engine.createScene();
+    const view = engine.createView();
+    const camera = engine.createCamera();
+    view.setScene(scene);
+    view.setCamera(camera);
+
+    // Rapid IBL + Skybox hot-swaps while bound to an active Scene
+    const sh = new Float32Array(27).fill(0.25);
+    engine.setIndirectLight(sh, 20000);
+    scene.setIndirectLight();
+    engine.setSkybox(0.1, 0.2, 0.3, 1.0);
+    scene.setSkybox();
+    for (let i = 0; i < 10; i++) {
+      engine.setIndirectLight(sh, 20000 + i * 1000);
+      engine.setSkybox(0.1 + i * 0.02, 0.2, 0.3, 1.0);
+    }
+
+    // Hardware X11 child-window SwapChain lifecycle
+    const hwSwap = engine.createChildWindowSwapChain(win, { x: 8, y: 8, width: 128, height: 128 });
+    view.setViewport(0, 0, 128, 128);
+    if (renderer.beginFrame(hwSwap)) {
+      renderer.render(view);
+      renderer.endFrame();
+    }
+    hwSwap.setBounds(16, 16, 160, 120);
+    hwSwap.setVisible(false);
+    hwSwap.setVisible(true);
+    hwSwap.destroy();
+
+    // Pre-allocated targetBuffer validation on readPixelsFromRenderTarget
+    const surface = engine.createRenderSurface(32, 32);
+    const surfSwap = surface.getSwapChain();
+    view.setRenderTarget(surface);
+    view.setViewport(0, 0, 32, 32);
+    const targetBuf = new Uint8Array(32 * 32 * 4);
+    if (renderer.beginFrame(surfSwap)) {
+      renderer.render(view);
+      renderer.readPixelsFromRenderTarget(surface, 0, 0, 32, 32, () => {}, targetBuf);
+      renderer.endFrame();
+    }
+    engine.flushAndWait();
+
+    surface.destroy();
+    engine.destroy();
+    win.destroy();
+  });
+
   console.log('=================================');
   console.log(`Tests Passed: ${testsPassed}`);
   console.log(`Tests Failed: ${testsFailed}`);

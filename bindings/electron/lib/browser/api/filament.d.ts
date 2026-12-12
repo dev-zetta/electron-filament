@@ -63,12 +63,20 @@ declare namespace Electron {
     data?: ArrayBuffer | ArrayBufferView;
   }
 
+  interface FilamentChildWindowBounds {
+    x?: number;
+    y?: number;
+    width: number;
+    height: number;
+  }
+
   interface FilamentEngine {
     createRenderer(): FilamentRenderer;
     createScene(): FilamentScene;
     createView(): FilamentView;
     createCamera(): FilamentCamera;
     createSwapChain(window: BaseWindow): FilamentSwapChain;
+    createChildWindowSwapChain(window: BaseWindow, bounds: FilamentChildWindowBounds): FilamentSwapChain;
     createMaterial(packageData: ArrayBuffer | ArrayBufferView): FilamentMaterial;
     createVertexBuffer(options: FilamentVertexBufferOptions): FilamentVertexBuffer;
     createIndexBuffer(options: FilamentIndexBufferOptions): FilamentIndexBuffer;
@@ -101,7 +109,8 @@ declare namespace Electron {
       y: number,
       width: number,
       height: number,
-      callback: (data: Uint8ClampedArray, width: number, height: number) => void
+      callback: (data: Uint8ClampedArray, width: number, height: number) => void,
+      targetBuffer?: ArrayBuffer | ArrayBufferView
     ): void;
     readPixelsFromRenderTarget(
       surface: FilamentRenderSurface,
@@ -109,7 +118,8 @@ declare namespace Electron {
       y: number,
       width: number,
       height: number,
-      callback: (data: Uint8ClampedArray, width: number, height: number) => void
+      callback: (data: Uint8ClampedArray, width: number, height: number) => void,
+      targetBuffer?: ArrayBuffer | ArrayBufferView
     ): void;
     destroy(): void;
   }
@@ -144,6 +154,8 @@ declare namespace Electron {
   }
 
   interface FilamentSwapChain {
+    setBounds(x: number, y: number, width: number, height: number): void;
+    setVisible(visible: boolean): void;
     destroy(): void;
   }
 
