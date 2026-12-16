@@ -5,9 +5,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHROMIUM_SRC="$ROOT_DIR/electron-chromium/src"
-OUT_DIR="$CHROMIUM_SRC/out/Testing"
+BUILD_CONFIG="${BUILD_CONFIG:-Release}"
+OUT_DIR="$CHROMIUM_SRC/out/$BUILD_CONFIG"
 
 export FILAMENT_DIR="$ROOT_DIR/filament"
+export CHROMIUM_OUT="$OUT_DIR"
 export CHROMIUM_BUILDTOOLS_PATH="$CHROMIUM_SRC/buildtools"
 CHROMIUM_NINJA="$CHROMIUM_SRC/third_party/ninja"
 export PATH="$CHROMIUM_NINJA:$CHROMIUM_BUILDTOOLS_PATH/linux64:$ROOT_DIR/depot_tools:$PATH"
@@ -25,8 +27,12 @@ for tool in cmake "$NINJA_BIN" node python3; do
 done
 
 if [[ ! -f "$OUT_DIR/build.ninja" ]]; then
-  echo "Generating GN build files in $OUT_DIR..."
-  (cd "$CHROMIUM_SRC" && gn gen out/Testing --args='import("//electron/build/args/testing.gn")')
+  echo "Generating GN build files in $OUT_DIR ($BUILD_CONFIG)..."
+  if [[ "$BUILD_CONFIG" == "Release" ]]; then
+    (cd "$CHROMIUM_SRC" && gn gen "out/$BUILD_CONFIG" --args='import("//electron/build/args/release.gn") symbol_level=0')
+  else
+    (cd "$CHROMIUM_SRC" && gn gen "out/$BUILD_CONFIG" --args='import("//electron/build/args/testing.gn")')
+  fi
 fi
 
 # Ensure Chromium's bundled libc++ archives exist before building Filament

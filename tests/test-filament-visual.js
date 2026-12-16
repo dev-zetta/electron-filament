@@ -301,6 +301,7 @@ async function createPreviewWindow(width, height) {
     webPreferences: {
       contextIsolation: false,
       nodeIntegration: true,
+      backgroundThrottling: false,
     },
   });
 

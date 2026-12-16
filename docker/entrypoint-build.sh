@@ -71,13 +71,13 @@ if [[ ! -d "$WORKSPACE_DIR/electron-chromium/src/electron/.git" ]]; then
   fi
 fi
 
-# 4. Build Filament (Chromium std::__Cr ABI) + Electron incrementally
-echo "==> Building Filament + Electron..."
-"$WORKSPACE_DIR/scripts/execute-build.sh"
+# 4. Build Filament (Chromium std::__Cr ABI) + Official Release Electron
+echo "==> Building Filament + Official Release Electron (ThinLTO + PGO, dcheck_always_on=false)..."
+BUILD_CONFIG=Release "$WORKSPACE_DIR/scripts/execute-build.sh"
 
 # 5. Build distributable Electron zip archive & package release bundle
 CHROMIUM_NINJA="$WORKSPACE_DIR/electron-chromium/src/third_party/ninja/ninja"
-OUT_DIR="$WORKSPACE_DIR/electron-chromium/src/out/Testing"
+OUT_DIR="$WORKSPACE_DIR/electron-chromium/src/out/Release"
 if [[ -x "$CHROMIUM_NINJA" ]]; then
   echo "==> Building electron:electron_dist_zip..."
   FILAMENT_DIR="$WORKSPACE_DIR/filament" "$CHROMIUM_NINJA" -C "$OUT_DIR" electron:electron_dist_zip

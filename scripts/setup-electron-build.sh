@@ -45,9 +45,9 @@ export CHROMIUM_BUILDTOOLS_PATH="$CHROMIUM_DIR/src/buildtools"
 export PATH="$DEPOT_TOOLS:$CHROMIUM_DIR/src/buildtools/linux64:\$PATH"
 EOF
 
-if [[ ! -f "src/out/Testing/build.ninja" ]]; then
+if [[ ! -f "src/out/Release/build.ninja" ]]; then
   source ./env.sh
-  (cd src && gn gen out/Testing --args='import("//electron/build/args/testing.gn")')
+  (cd src && gn gen out/Release --args='import("//electron/build/args/release.gn") symbol_level=0')
 fi
 
 echo "✅ Environment ready. Run ./scripts/continue-electron-build.sh to build incrementally."

@@ -4,7 +4,13 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ELECTRON_BIN="${ELECTRON_BIN:-$ROOT_DIR/electron-chromium/src/out/Testing/electron}"
+if [[ -z "${ELECTRON_BIN:-}" ]]; then
+  if [[ -x "$ROOT_DIR/electron-chromium/src/out/Release/electron" ]]; then
+    ELECTRON_BIN="$ROOT_DIR/electron-chromium/src/out/Release/electron"
+  else
+    ELECTRON_BIN="$ROOT_DIR/electron-chromium/src/out/Testing/electron"
+  fi
+fi
 
 if [[ ! -x "$ELECTRON_BIN" ]]; then
   echo "Error: Electron binary not found at $ELECTRON_BIN" >&2

@@ -36,19 +36,25 @@ if [[ -d "$ROOT_DIR/filament/install/lib" ]]; then
     -cf "$DIST_DIR/filament-v1.81.2-chromium-abi-sdk-linux-x64.tar.zst" install
 fi
 
-# 4. Prebuilt Electron 46 + Filament Linux x64 binary distribution (if built locally)
-OUT_DIR="$ROOT_DIR/electron-chromium/src/out/Testing"
+# 4. Prebuilt Electron 46 + Filament Linux x64 binary distribution (official Release by default)
+BUILD_CONFIG="${BUILD_CONFIG:-Release}"
+OUT_DIR="${OUT_DIR:-$ROOT_DIR/electron-chromium/src/out/$BUILD_CONFIG}"
+if [[ "$BUILD_CONFIG" != "Release" && "${ALLOW_TESTING_RELEASE:-0}" != "1" ]]; then
+  echo "Error: Refusing to package non-Release build ($OUT_DIR) with dcheck_always_on." >&2
+  echo "Build out/Release first (import(\"//electron/build/args/release.gn\")) or set ALLOW_TESTING_RELEASE=1." >&2
+  exit 1
+fi
 if [[ -f "$OUT_DIR/dist.zip" ]]; then
   echo "==> Copying Electron dist.zip..."
   cp -f "$OUT_DIR/dist.zip" "$DIST_DIR/electron-filament-${RELEASE_TAG}-linux-x64.zip"
 elif [[ -x "$OUT_DIR/electron" ]]; then
-  echo "==> Packaging stripped Electron + Filament runtime bundle..."
+  echo "==> Packaging stripped Electron + Filament (${BUILD_CONFIG}) runtime bundle..."
   STAGE_DIR="$(mktemp -d)"
   trap 'rm -rf "$STAGE_DIR"' EXIT
   BUNDLE_ROOT="$STAGE_DIR/electron-filament-${RELEASE_TAG}-linux-x64"
   mkdir -p "$BUNDLE_ROOT/locales"
 
-  # Strip debug symbols into the staging copy only (never mutating out/Testing/electron)
+  # Strip any remaining symbols into the staging copy only (never mutating $OUT_DIR/electron)
   objcopy --strip-unneeded "$OUT_DIR/electron" "$BUNDLE_ROOT/electron"
   chmod +x "$BUNDLE_ROOT/electron"
 
